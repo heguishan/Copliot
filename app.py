@@ -25,7 +25,7 @@ from vibe_recommendation.orchestrator import PlanningOrchestrator
 from vibe_recommendation.query_rewriter import QueryRewriter
 import traceback
 import os
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from utils.config import (
     milvus_uri,
     model_path,
@@ -39,6 +39,7 @@ from utils.config import (
     topK,
     model_api_key,
     model_base_url, SECRET_KEY, JWT_ALGORITHM,
+    task_timeout_seconds,
     load_runtime_settings,
 )
 import jwt
@@ -847,8 +848,18 @@ def mesh_query():
         )
     else:
         task_id = taskManager.create_task()
-        executor.submit(_process_task, task_id, data)  # 将任务提交到线程池
+        future = executor.submit(_process_task, task_id, data)  # 将任务提交到线程池
+        executor.submit(_mark_task_timeout_if_running, task_id, future)
         return jsonify({'task_id': task_id})
+
+
+def _mark_task_timeout_if_running(task_id, future):
+    try:
+        future.result(timeout=task_timeout_seconds)
+    except TimeoutError:
+        taskManager.mark_task_timeout(task_id, task_timeout_seconds)
+    except Exception:
+        pass
 
 
 def _process_task(task_id, data):

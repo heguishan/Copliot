@@ -38,6 +38,10 @@ class TaskManager:
                 logger.warning(f"任务[{task_id}]不存在")
                 return None
 
+            if task.status == -1:
+                logger.warning(f"Task[{task_id}] is already terminal; update ignored.")
+                return None
+
             logger.info(
                 f"Updating task {task_id}: nodes={nodes}, edges={edges}, "
                 f"systemOutput={systemOutput}, isSuccess={isSuccess}, isEnd={isEnd}"
@@ -58,6 +62,22 @@ class TaskManager:
         except Exception as e:
             logger.error(f"任务[{task_id}]保存失败: {e}\n{traceback.format_exc()}")
         return None
+
+    def mark_task_timeout(self, task_id, timeout_seconds):
+        task_error = build_task_error(
+            code="TASK_TIMEOUT",
+            message="Task execution timed out.",
+            details={"task_id": task_id, "timeout_seconds": timeout_seconds},
+        )
+        return self.update_task(
+            task_id,
+            [],
+            [],
+            task_error["message"],
+            "任务处理超时",
+            True,
+            error=task_error,
+        )
 
     def clear_incomplete_tasks(self):
         cleared_task_ids = []

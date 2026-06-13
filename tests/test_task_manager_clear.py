@@ -82,6 +82,58 @@ class TaskManagerClearTest(unittest.TestCase):
         self.assertEqual(task.error, error)
         self.assertTrue(task.saved)
 
+    def test_update_task_does_not_overwrite_terminal_task(self):
+        task = FakeTask("task-1", -1)
+        task.systemOutput = "already done"
+
+        class FakeTaskQuery:
+            @staticmethod
+            def get(task_id):
+                self.assertEqual(task_id, "task-1")
+                return task
+
+        class FakeTaskModel:
+            objects = FakeTaskQuery()
+
+        manager = TaskManager.__new__(TaskManager)
+
+        with patch("tasks.task_manager.Task", FakeTaskModel):
+            result = manager.update_task(
+                "task-1",
+                [{"id": "new"}],
+                [],
+                "overwritten",
+                "task failed",
+                True,
+            )
+
+        self.assertIsNone(result)
+        self.assertEqual(task.systemOutput, "already done")
+        self.assertFalse(task.saved)
+
+    def test_mark_task_timeout_sets_terminal_structured_error(self):
+        task = FakeTask("task-1", 0)
+
+        class FakeTaskQuery:
+            @staticmethod
+            def get(task_id):
+                self.assertEqual(task_id, "task-1")
+                return task
+
+        class FakeTaskModel:
+            objects = FakeTaskQuery()
+
+        manager = TaskManager.__new__(TaskManager)
+
+        with patch("tasks.task_manager.Task", FakeTaskModel):
+            result = manager.mark_task_timeout("task-1", timeout_seconds=30)
+
+        self.assertEqual(result, "task-1")
+        self.assertEqual(task.status, -1)
+        self.assertEqual(task.error["code"], "TASK_TIMEOUT")
+        self.assertEqual(task.error["details"], {"task_id": "task-1", "timeout_seconds": 30})
+        self.assertTrue(task.saved)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -101,6 +101,7 @@ def load_runtime_settings(validate=True):
         "tool_allowed_domains": tool_allowed_domains,
         "tool_request_timeout": tool_request_timeout,
         "tool_max_response_bytes": tool_max_response_bytes,
+        "task_timeout_seconds": task_timeout_seconds,
         "model_path": model_path,
         "model_name": model_name,
         "model_temperature": model_temperature,
@@ -125,6 +126,7 @@ api_result_max_threshold = float(os.getenv("api_result_max_threshold", "0.1"))
 tool_allowed_domains = os.getenv("tool_allowed_domains", "")
 tool_request_timeout = parse_float_env("tool_request_timeout", 10.0)
 tool_max_response_bytes = parse_int_env("tool_max_response_bytes", 1_000_000)
+task_timeout_seconds = parse_int_env("task_timeout_seconds", 300)
 model_path = os.getenv("model_path", "model")
 model_name = resolve_chat_model_name()
 model_temperature = float(os.getenv("model_temperature", "0.01"))

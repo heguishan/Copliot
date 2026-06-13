@@ -52,6 +52,11 @@ class AppContractsTest(unittest.TestCase):
         self.assertIn("except OpenApiImportError as exc", self.source)
         self.assertIn("details=exc.details", self.source)
 
+    def test_task_submission_registers_timeout_watchdog(self):
+        self.assertIn("task_timeout_seconds", self.source)
+        self.assertIn("_mark_task_timeout_if_running", self.source)
+        self.assertIn("taskManager.mark_task_timeout", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
