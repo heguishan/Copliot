@@ -57,6 +57,32 @@ class AppContractsTest(unittest.TestCase):
         self.assertIn("_mark_task_timeout_if_running", self.source)
         self.assertIn("taskManager.mark_task_timeout", self.source)
 
+    def test_create_app_factory_exists_and_preserves_routes(self):
+        self.assertIn("def create_app(settings=None, services=None):", self.source)
+        routes = set()
+        for node in ast.walk(self.module):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            for decorator in node.decorator_list:
+                if (
+                    isinstance(decorator, ast.Call)
+                    and isinstance(decorator.func, ast.Attribute)
+                    and decorator.func.attr == "route"
+                    and decorator.args
+                    and isinstance(decorator.args[0], ast.Constant)
+                ):
+                    routes.add(decorator.args[0].value)
+
+        for route in (
+            "/",
+            "/health",
+            "/upload_tool",
+            "/api_planning",
+            "/api_task_status",
+            "/clear_incomplete_tasks",
+        ):
+            self.assertIn(route, routes)
+
 
 if __name__ == "__main__":
     unittest.main()

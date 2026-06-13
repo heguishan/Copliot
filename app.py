@@ -92,6 +92,14 @@ CORS(app, resources={r"/login_user": {"origins": "http://localhost:3000"},
 Swagger(app)
 
 
+def create_app(settings=None, services=None):
+    if settings:
+        app.config.update(settings)
+    if services:
+        app.extensions["services"] = services
+    return app
+
+
 def error_response(code, message, status_code=400, details=None, request_id=None):
     return jsonify(build_error_payload(
         code=code,
