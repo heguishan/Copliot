@@ -54,6 +54,8 @@ class AppContractsTest(unittest.TestCase):
 
     def test_task_submission_registers_timeout_watchdog(self):
         self.assertIn("task_timeout_seconds", self.source)
+        self.assertIn("from threading import Timer", self.source)
+        self.assertIn("Timer(task_timeout_seconds", self.source)
         self.assertIn("_mark_task_timeout_if_running", self.source)
         self.assertIn("taskManager.mark_task_timeout", self.source)
 
