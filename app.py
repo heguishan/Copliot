@@ -2,7 +2,7 @@
 import json
 import time
 from flask_cors import CORS
-from flask import Flask, jsonify, request, g
+from flask import Flask, jsonify, request, g, send_from_directory
 from flasgger import Swagger
 from apis.api_planning_hub import ApiPlanningHub
 from entity import Parameter, Tool
@@ -10,9 +10,17 @@ from tasks import GenerateTaskHub
 from models import LargeLanguageModel
 from tools.tool_manager import ToolManager
 from tasks import TaskManager
+from tasks.chat_task_helpers import build_context_messages, model_failure_message
 from use_manager.user_manager import UserManagerHub
 from utils import RESPONSE_AUTH_CODE_ERROR, RESPONSE_ALLOW_CODE_ERROR, RESPONSE_STATUS_CODE_SUCCESS, DEFAULT_PERMISSIONS
+from utils.error_contract import build_error_payload
+from utils.error_contract import build_task_error
 from utils.logger_config import setup_logger,logger
+from vibe_recommendation.external_skill_providers import default_external_providers
+from vibe_recommendation.local_tool_provider import LocalToolProvider
+from vibe_recommendation.mode_router import VibeModeRouter, normalize_mode
+from vibe_recommendation.orchestrator import PlanningOrchestrator
+from vibe_recommendation.query_rewriter import QueryRewriter
 import traceback
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -29,20 +37,30 @@ from utils.config import (
     topK,
     model_api_key,
     model_base_url, SECRET_KEY, JWT_ALGORITHM,
+    load_runtime_settings,
 )
 import jwt
 from datetime import datetime, timedelta
 import uuid
-from cachetools import TTLCache
 from functools import wraps
+from pathlib import Path
+from werkzeug.utils import secure_filename
+from utils.session_store import InMemorySessionStore
 
 # JWT配置
 JWT_EXPIRATION_DELTA = timedelta(hours=1)
 
-# 创建TTL缓存，存储用户会话信息，最大1000个，有效期1小时
-session_cache = TTLCache(maxsize=1000, ttl=3600)
+session_store = InMemorySessionStore(maxsize=1000)
+ENDPOINT_PERMISSION_ALIASES = {
+    "sync_tools_index": {"sync_tools_index", "upload_file", "delete_tool_db"},
+    "delete_tool_db_by_ids": {"delete_tool_db_by_ids", "delete_tools"},
+    "clear_incomplete_tasks": {"clear_incomplete_tasks", "get_task_status", "mesh_query"},
+    "api_planning_confirm": {"api_planning_confirm", "mesh_query"},
+}
 
 app = Flask(__name__)
+UPLOAD_DIR = Path(app.root_path) / "api_data"
+ALLOWED_UPLOAD_SUFFIXES = {".json"}
 
 # 获取CPU核心数并计算线程池大小
 cpu_count = os.cpu_count()
@@ -60,12 +78,62 @@ CORS(app, resources={r"/login_user": {"origins": "http://localhost:3000"},
                         r"/register_user": {"origins": "http://localhost:3000"},
                         r"/get_all_tools": {"origins": "http://localhost:3000"},
                         r"/delete_all_tool": {"origins": "http://localhost:3000"},
+                        r"/sync_tools_index": {"origins": "http://localhost:3000"},
                         r"/upload_tool": {"origins": "http://localhost:3000"},
                         r"/delete_tool_by_ids": {"origins": "http://localhost:3000"},
                         r"/test_llm": {"origins": "http://localhost:3000"},
                         r"/api_task_status": {"origins": "http://localhost:3000"},
-                        r"/api_planning": {"origins": "http://localhost:3000"}})
+                        r"/api_planning": {"origins": "http://localhost:3000"},
+                        r"/api_planning/confirm": {"origins": "http://localhost:3000"},
+                        r"/clear_incomplete_tasks": {"origins": "http://localhost:3000"}})
 Swagger(app)
+
+
+def error_response(code, message, status_code=400, details=None, request_id=None):
+    return jsonify(build_error_payload(
+        code=code,
+        message=message,
+        request_id=request_id,
+        details=details,
+    )), status_code
+
+
+@app.route('/', methods=['GET'])
+def index():
+    return send_from_directory('static', 'index.html')
+
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    checks = {
+        "app": True,
+        "model_api_key": bool(model_api_key),
+        "model_base_url": bool(model_base_url),
+        "mongo": False,
+        "milvus": False,
+    }
+    details = {
+        "mongo_db": mongo_db,
+        "milvus_db": milvus_db_name,
+    }
+    try:
+        toolManager.mongoClient.admin.command("ping")
+        checks["mongo"] = True
+    except Exception as exc:
+        details["mongo_error"] = str(exc)
+
+    try:
+        toolManager.milvus.list_collections()
+        checks["milvus"] = True
+    except Exception as exc:
+        details["milvus_error"] = str(exc)
+
+    status_code = 200 if all(checks.values()) else 503
+    return jsonify({
+        "status": "ok" if status_code == 200 else "degraded",
+        "checks": checks,
+        "details": details,
+    }), status_code
 
 # apiPlanningHub = ApiPlanningHub(uri, model_path, db_name, model, temperature, top_p, host, db, port, topK, base_url,
 #                                 api_key)
@@ -103,8 +171,7 @@ def require_permission(f):
             # 提取令牌
             token = auth_header.split(' ')[1]
             
-            # 验证令牌是否在缓存中
-            if token not in session_cache:
+            if session_store.is_revoked(token):
                 return jsonify({
                     "status": RESPONSE_AUTH_CODE_ERROR,
                     "message": "令牌无效或已过期",
@@ -115,9 +182,7 @@ def require_permission(f):
             try:
                 payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
             except jwt.ExpiredSignatureError:
-                # 令牌已过期，从缓存中移除
-                if token in session_cache:
-                    del session_cache[token]
+                session_store.revoke(token)
                 return jsonify({
                     "status": RESPONSE_AUTH_CODE_ERROR,
                     "message": "令牌已过期",
@@ -129,12 +194,29 @@ def require_permission(f):
                     "message": "无效的令牌",
                     "data": None
                 }), RESPONSE_AUTH_CODE_ERROR
+
+            if session_store.is_revoked(payload.get("jti", "")):
+                return jsonify({
+                    "status": RESPONSE_AUTH_CODE_ERROR,
+                    "message": "令牌无效或已过期",
+                    "data": None
+                }), RESPONSE_AUTH_CODE_ERROR
+
+            current_user = session_store.get(token)
+            if current_user is None:
+                return jsonify({
+                    "status": RESPONSE_AUTH_CODE_ERROR,
+                    "message": "令牌无效或已过期",
+                    "data": None
+                }), RESPONSE_AUTH_CODE_ERROR
             
             # 将用户信息存储到g对象，供后续处理使用
-            g.current_user = session_cache[token]
+            g.current_user = current_user
             
             # 检查用户是否有权限访问当前接口
-            if f.__name__ not in g.current_user['user_authority']:
+            user_permissions = set(g.current_user['user_authority'])
+            required_permissions = ENDPOINT_PERMISSION_ALIASES.get(f.__name__, {f.__name__})
+            if user_permissions.isdisjoint(required_permissions):
                 return jsonify({
                     "status": RESPONSE_ALLOW_CODE_ERROR,
                     "message": f"没有权限访问 {f.__name__} 接口",
@@ -171,6 +253,16 @@ def delete_tool_db():
 
     toolManager.delete_all_tools()
     return jsonify({'message': 'delete tool success! '}), RESPONSE_STATUS_CODE_SUCCESS
+
+
+@app.route('/sync_tools_index', methods=['POST'])
+@require_permission
+def sync_tools_index():
+    data = request.get_json(silent=True) or {}
+    rebuild = bool(data.get("rebuild", False))
+    result = toolManager.check_consistency(rebuild=rebuild)
+    status_code = RESPONSE_STATUS_CODE_SUCCESS if result["consistent"] else 409
+    return jsonify(result), status_code
 
 
 @app.route('/insert_tool', methods=['POST'])
@@ -441,24 +533,30 @@ def login():
         logger.info(f"登录成功")
         
         # 生成唯一访问令牌
+        jti = str(uuid.uuid4())
+        expires_at = datetime.utcnow() + JWT_EXPIRATION_DELTA
         access_token = jwt.encode({
-            'jti': str(uuid.uuid4()),  # JWT ID，确保唯一性
+            'jti': jti,  # JWT ID，确保唯一性
             'user_id': user.user_id,
             'username': user.userName,
             'user_authority': user.user_authority,
-            'exp': datetime.utcnow() + JWT_EXPIRATION_DELTA
+            'exp': expires_at
         }, SECRET_KEY, algorithm=JWT_ALGORITHM)
 
-        logger.debug(f"生成访问令牌: {access_token}")
+        logger.debug("已生成访问令牌")
 
-        # 将用户信息存储到缓存
-        session_cache[access_token] = {
-            'user_id': user.user_id,
-            'username': user.userName,
-            'user_authority': user.user_authority
-        }
+        session_store.create(
+            access_token,
+            {
+                'user_id': user.user_id,
+                'username': user.userName,
+                'user_authority': user.user_authority
+            },
+            expires_at=expires_at,
+            jti=jti,
+        )
 
-        logger.debug(f"用户访问令牌: {access_token}已存入本地缓存")
+        logger.debug("用户访问令牌已存入本地缓存")
         
         # 返回符合要求的响应结构
         return jsonify({
@@ -523,9 +621,7 @@ def logout():
     
     token = auth_header.split(' ')[1]
     
-    # 从缓存中删除令牌
-    if token in session_cache:
-        del session_cache[token]
+    session_store.revoke(token)
     
     return jsonify({'message': 'logout success!'}), RESPONSE_STATUS_CODE_SUCCESS
 
@@ -606,14 +702,21 @@ def upload_file():
         return jsonify({'error': '没有文件部分'}), 400
 
     uploaded_file = request.files['file']
+    filename = secure_filename(uploaded_file.filename)
+    suffix = Path(filename).suffix.lower()
     if uploaded_file.filename != '':
-        uploaded_file.save('./api_data/' + uploaded_file.filename)
+        if not filename or suffix not in ALLOWED_UPLOAD_SUFFIXES:
+            return jsonify({'error': 'Only .json files are supported'}), 400
+
+        UPLOAD_DIR.mkdir(exist_ok=True)
+        upload_path = UPLOAD_DIR / filename
+        uploaded_file.save(upload_path)
 
         time.sleep(5)
 
-        toolManager.upload_file('./api_data/' + uploaded_file.filename)
+        toolManager.upload_file(str(upload_path))
         logger.info(f"文件上传成功")
-        return jsonify({'message': 'upload file success! '}), RESPONSE_STATUS_CODE_SUCCESS
+        return jsonify({'message': 'upload file success!', 'filename': filename}), RESPONSE_STATUS_CODE_SUCCESS
     else:
         return jsonify({'error': 'No file uploaded or filename is empty'}), 400
 
@@ -637,6 +740,70 @@ def get_all_tools():
     datas = toolManager.get_all_tools()
     logger.debug(f"Output: {datas}")
     return jsonify({"results": datas}), RESPONSE_STATUS_CODE_SUCCESS
+
+
+def build_vibe_mode_router(simple_handler):
+    skillsmp_api_key = os.getenv("SKILLSMP_API_KEY") or os.getenv("skillsmp_api_key")
+    local_provider = LocalToolProvider(toolManager)
+    external_providers = default_external_providers(api_key=skillsmp_api_key)
+    query_rewriter = QueryRewriter(
+        local_api=LargeLanguageModel(model_base_url, model_api_key),
+        model_name=model_name,
+        temperature=model_temperature,
+        top_p=model_top_p,
+    )
+    return VibeModeRouter(
+        simple_handler=simple_handler,
+        local_provider=local_provider,
+        external_providers=external_providers,
+        planning_orchestrator=PlanningOrchestrator(
+            local_provider=local_provider,
+            external_providers=external_providers,
+            query_rewriter=query_rewriter,
+        ),
+    )
+
+
+@app.route('/clear_incomplete_tasks', methods=['POST'])
+@require_permission
+def clear_incomplete_tasks():
+    result = taskManager.clear_incomplete_tasks()
+    return jsonify(result), RESPONSE_STATUS_CODE_SUCCESS
+
+
+@app.route('/api_planning/confirm', methods=['POST'])
+@require_permission
+def api_planning_confirm():
+    data = request.get_json(silent=True) or {}
+    draft_plan = data.get("draft_plan")
+    selections = data.get("selections") or []
+    agents = data.get("agents") or ["codex", "claude-code"]
+
+    if not isinstance(draft_plan, dict):
+        return error_response(
+            "VALIDATION_ERROR",
+            "draft_plan must be an object",
+            400,
+            details={"field": "draft_plan"},
+        )
+    if not isinstance(selections, list):
+        return error_response(
+            "VALIDATION_ERROR",
+            "selections must be a list",
+            400,
+            details={"field": "selections"},
+        )
+    if not isinstance(agents, list):
+        return error_response(
+            "VALIDATION_ERROR",
+            "agents must be a list",
+            400,
+            details={"field": "agents"},
+        )
+
+    router = build_vibe_mode_router(lambda query, contexts, context_number: {})
+    result = router.confirm_plan(draft_plan, selections, agents=agents)
+    return jsonify(result), RESPONSE_STATUS_CODE_SUCCESS
 
 
 @app.route('/api_planning', methods=['POST'])
@@ -684,7 +851,12 @@ def mesh_query():
     data = request.get_json()
 
     if not data:
-        return jsonify({'error': 'Missing query parameter'}), 400
+        return error_response(
+            "VALIDATION_ERROR",
+            "Missing query parameter",
+            400,
+            details={"endpoint": "api_planning"},
+        )
     else:
         task_id = taskManager.create_task()
         executor.submit(_process_task, task_id, data)  # 将任务提交到线程池
@@ -695,10 +867,14 @@ def _process_task(task_id, data):
     logger.info(f"准备处理任务{task_id}，任务数据：{data}，处理中......")
     try:
         query = data["query"]
-        contexts = data["contexts"]
-        isCopilot = data["isCopilot"]
-        isContext = data["isContext"]
-        contextNumber = data["contextNumber"]
+        contexts = data.get("contexts", [])
+        isCopilot = data.get("isCopilot", False)
+        isContext = data.get("isContext", False)
+        contextNumber = data.get("contextNumber", 6)
+        mode = normalize_mode(data.get("mode") or ("planning" if isCopilot else "simple"))
+        agents = data.get("agents") or ["codex", "claude-code"]
+        if not isinstance(agents, list):
+            agents = ["codex", "claude-code"]
 
         curr_model_name = model_name
         curr_temperature = model_temperature
@@ -716,27 +892,53 @@ def _process_task(task_id, data):
         # logger.info(f"准备处理任务{curr_temperature}，任务数据：{curr_model_name}，处理中......")
 
     except Exception as e:
-        taskManager.update_task(task_id, [], [], '获取前端参数失败！', "", True)
+        task_error = build_task_error(
+            code="TASK_INPUT_INVALID",
+            message="获取前端参数失败！",
+            details={"task_id": task_id},
+        )
+        taskManager.update_task(task_id, [], [], task_error["message"], "任务处理失败", True, error=task_error)
         logger.error(f"任务[{task_id}]获取前端参数失败: {e}\n{traceback.format_exc()}")
-        return jsonify({'error': '获取前端参数失败！'}), 400
+        return {"error": task_error}
 
-    if not isCopilot:
+    def simple_handler(simple_query, simple_contexts, simple_context_number):
         llm = LargeLanguageModel(curr_api_url, curr_api_key)
-        try:
-            if isContext:
-                results = llm.context_chat_completions(contexts, curr_model_name, curr_temperature, model_top_p, contextNumber)
-            else:
-                results = llm.chat_completions(query, curr_model_name, curr_temperature,model_top_p)
-        except:
-            results = ""
-        if results is not None and len(results) != 0:
-            taskManager.update_task(task_id, [], [], results, "", True)
-            return jsonify({"nodes": [], "edges": [], "systemOutput": results})
+        if isContext:
+            chat_contexts = build_context_messages(simple_contexts, simple_query, simple_context_number)
+            results = llm.context_chat_completions(
+                chat_contexts,
+                curr_model_name,
+                curr_temperature,
+                model_top_p,
+                simple_context_number,
+            )
         else:
-            taskManager.update_task(task_id, [], [], results, "", True)
-            return jsonify({"nodes": [], "edges": [], "systemOutput": results}), 400
-    else:
-        logger.info(f"Task[{task_id}] started successfully, Go on ===>")
+            results = llm.chat_completions(simple_query, curr_model_name, curr_temperature, model_top_p)
+        return {
+            "mode": "simple",
+            "systemOutput": results or "",
+            "message": "简单问题模式：仅使用本地已配置能力回答。",
+        }
+
+    if mode in {"simple", "planning"}:
+        try:
+            router = build_vibe_mode_router(simple_handler)
+            result = router.run(mode, query, contexts, contextNumber, agents=agents, limit=int(data.get("limit", 5)))
+            system_output = result.get("systemOutput") if result.get("mode") == "simple" else json.dumps(result, ensure_ascii=False, indent=2)
+            taskManager.update_task(task_id, [], [], system_output, "", True)
+            return {"nodes": [], "edges": [], "systemOutput": system_output}
+        except Exception as e:
+            results = model_failure_message(e)
+            task_error = build_task_error(
+                code="MODEL_CALL_FAILED",
+                message=results,
+                details={"task_id": task_id, "mode": mode},
+            )
+            logger.error(f"任务[{task_id}]处理模式[{mode}]失败: {e}\n{traceback.format_exc()}")
+            taskManager.update_task(task_id, [], [], results, "任务处理失败", True, error=task_error)
+            return {"nodes": [], "edges": [], "systemOutput": results}
+
+    logger.info(f"Task[{task_id}] started successfully, Go on ===>")
     try:
         api_planning_hub = ApiPlanningHub(milvus_uri, model_path, milvus_db_name, curr_model_name,
                                         curr_temperature,model_top_p, mongo_host, mongo_db, mongo_port, topK,
@@ -753,9 +955,14 @@ def _process_task(task_id, data):
             target_query = query
         api_planning_hub.apis_planning(target_query, task_id)
     except Exception as e:
+        task_error = build_task_error(
+            code="TASK_EXECUTION_FAILED",
+            message="任务处理失败，请联系你的系统管理员",
+            details={"task_id": task_id},
+        )
         logger.error(f"任务[{task_id}]处理失败: {e}\n{traceback.format_exc()}")
-        taskManager.update_task(task_id, [], [], "任务处理失败，请联系你的系统管理员", "", True)
-        return jsonify({'message': f"任务[{query}]处理失败，任务编号[{task_id}]，请联系你的系统管理员"}), 400
+        taskManager.update_task(task_id, [], [], task_error["message"], "任务处理失败", True, error=task_error)
+        return {"error": task_error}
 
 @app.route('/api_task_status', methods=['POST'])
 @require_permission
@@ -830,13 +1037,24 @@ def get_task_status():
         """
     data = request.get_json()
     if not data:
-        return jsonify({'error': 'Missing query parameter'}), 400
+        return error_response(
+            "VALIDATION_ERROR",
+            "Missing query parameter",
+            400,
+            details={"endpoint": "api_task_status"},
+        )
     task_id = data['task_id']
     task = taskManager.get_task_by_id(task_id)
     if task is not None:
         return jsonify({'task': task.to_dict()})
     else:
-        return jsonify({'status': 'Task not found or still running'}), 404
+        return error_response(
+            "TASK_NOT_FOUND",
+            "Task not found or still running",
+            404,
+            details={"task_id": task_id},
+        )
 
 if __name__ == '__main__':
+    load_runtime_settings()
     app.run(debug=False, host='0.0.0.0', port=5001)
