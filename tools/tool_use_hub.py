@@ -1,22 +1,72 @@
-from entity import Tool
+import traceback
+from dataclasses import dataclass
+from time import perf_counter
+
 import requests
 from requests import Response
+
+from entity import Tool
+from tools.tool_manager import ToolManager
 from utils import (
-    logger,
     RESPONSE_STATUS_CODE_ERROR,
+    logger,
     sim_api_key,
     tool_allowed_domains,
     tool_max_response_bytes,
     tool_request_timeout,
 )
-import traceback
-from tools.tool_manager import ToolManager
 from utils.http_security import (
     ToolCallSecurityError,
     parse_allowed_domains,
     response_body_size,
     validate_tool_url,
 )
+
+
+@dataclass(frozen=True)
+class ToolRequestSpec:
+    method: str
+    url: str
+    params: dict
+    json: dict
+    audit: dict
+
+
+def build_tool_request(
+    tool: Tool,
+    request_body: dict,
+    allowed_domains=None,
+    resolve_dns=False,
+):
+    body = dict(request_body or {})
+    url = f"{tool.api_url}{tool.path}"
+    params = {}
+
+    for param in tool.request_body:
+        if param.name not in body:
+            continue
+        if param.in_ == "path":
+            url = url.replace("{" + param.name + "}", str(body.pop(param.name)))
+        elif param.in_ == "query":
+            params[param.name] = body.pop(param.name)
+
+    url = validate_tool_url(
+        url,
+        allowed_domains=allowed_domains,
+        resolve_dns=resolve_dns,
+    )
+    return ToolRequestSpec(
+        method=tool.method.upper(),
+        url=url,
+        params=params,
+        json=body,
+        audit={
+            "operationId": getattr(tool, "operationId", ""),
+            "method": tool.method.upper(),
+            "url": url,
+            "blocked_reason": "",
+        },
+    )
 
 
 class ToolUseHub:
@@ -40,93 +90,61 @@ class ToolUseHub:
         self.resolve_dns = resolve_dns
 
     def tool_use(self, tool: Tool, requestBody: dict):
-        """
-        工具调用方法。该方法根据提供的工具对象和请求参数，调用工具的 API 接口。
-        如果工具对象的 API 接口为空，则返回 None。
-        参数:
-            tool (Tool): 工具对象，包含工具的 API 接口、方法、路径等信息。
-            requestBody (dict): 请求参数，以字典形式表示。
-        返回:
-            requests.Response: 工具 API 接口的响应对象。
-            """
-        # 初始化响应对象
         response = self._error_response(RESPONSE_STATUS_CODE_ERROR, "Tool call failed.")
-        request_body = dict(requestBody or {})
+        audit = {
+            "operationId": getattr(tool, "operationId", ""),
+            "status_code": RESPONSE_STATUS_CODE_ERROR,
+            "duration_ms": 0,
+            "blocked_reason": "",
+        }
+        start_time = perf_counter()
 
         try:
-            url = f"{tool.api_url}{tool.path}"
-            url = validate_tool_url(
-                url,
+            request_spec = build_tool_request(
+                tool,
+                requestBody,
                 allowed_domains=self.allowed_domains,
                 resolve_dns=self.resolve_dns,
             )
-            logger.info(f"准备调用工具[{url}]....")
-            param_request = {}
-            for param in tool.request_body:
-                if param.name in request_body:
-                    if param.in_ == "path":
-                        url = url.replace("{"+param.name+"}", str(request_body[param.name]))
-                        request_body.pop(param.name)
-                    elif param.in_ == "query":
-                        param_request[param.name] = request_body[param.name]
-                        request_body.pop(param.name)
+            audit.update(request_spec.audit)
+            logger.info(f"准备调用工具[{request_spec.url}]....")
 
-            # 创建包含 API 密钥的请求头
             headers = {"X-API-Key": sim_api_key}
-            # 对于需要 JSON 请求体的请求，添加 content-type 头部
-            if len(request_body.keys()) > 0:
+            if request_spec.json:
                 headers["content-type"] = "application/json"
 
-            if len(request_body.keys()) == 0:
-                if len(param_request.keys()) == 0:
-                    response = requests.request(
-                        tool.method.upper(),
-                        url,
-                        headers=headers,
-                        timeout=self.request_timeout,
-                    )
-                else:
-                    response = requests.request(
-                        tool.method.upper(),
-                        url,
-                        params=param_request,
-                        headers=headers,
-                        timeout=self.request_timeout,
-                    )
-            else:
-                if len(param_request.keys()) == 0:
-                    response = requests.request(
-                        tool.method.upper(),
-                        url,
-                        json=request_body,
-                        headers=headers,
-                        timeout=self.request_timeout,
-                    )
-                else:
-                    response = requests.request(
-                        tool.method.upper(),
-                        url,
-                        params=param_request,
-                        json=request_body,
-                        headers=headers,
-                        timeout=self.request_timeout,
-                    )
+            request_kwargs = {
+                "headers": headers,
+                "timeout": self.request_timeout,
+            }
+            if request_spec.params:
+                request_kwargs["params"] = request_spec.params
+            if request_spec.json:
+                request_kwargs["json"] = request_spec.json
+
+            response = requests.request(request_spec.method, request_spec.url, **request_kwargs)
+            audit["status_code"] = response.status_code
 
             if response_body_size(response) > self.max_response_bytes:
+                audit["status_code"] = 413
                 return self._error_response(413, "Tool response exceeds configured limit.")
 
-            # 获取并记录剩余调用次数
-            remaining_calls = response.headers.get('X-Remaining-Calls', 'N/A')
+            remaining_calls = response.headers.get("X-Remaining-Calls", "N/A")
             logger.info(f"API 调用成功，剩余调用次数: {remaining_calls}")
-
-            # 记录响应状态码
             logger.info(f"API调用返回状态码: {response.status_code}")
-        except ToolCallSecurityError as e:
-            logger.warning(f"工具调用被安全策略拦截: {e}")
-            return self._error_response(403, f"Tool call blocked: {e}")
-        except Exception as e:
-            logger.error(f"调用工具[{getattr(tool, 'operationId', '')}]失败: {e}\n{traceback.format_exc()}")
+        except ToolCallSecurityError as exc:
+            audit["blocked_reason"] = str(exc)
+            audit["status_code"] = 403
+            logger.warning(f"工具调用被安全策略拦截: {exc}")
+            return self._error_response(403, f"Tool call blocked: {exc}")
+        except Exception as exc:
+            logger.error(
+                f"调用工具[{getattr(tool, 'operationId', '')}]失败: {exc}\n{traceback.format_exc()}"
+            )
             return response
+        finally:
+            audit["duration_ms"] = int((perf_counter() - start_time) * 1000)
+            logger.info(f"tool_call_audit={audit}")
 
         return response
 
@@ -141,7 +159,7 @@ class ToolUseHub:
 
 if __name__ == "__main__":
     toolUseHub = ToolUseHub("test")
-    toolManager = ToolManager('localhost', "tools", 27017,"http://127.0.0.1:19530","tool_db")
+    toolManager = ToolManager("localhost", "tools", 27017, "http://127.0.0.1:19530", "tool_db")
     tool = toolManager.get_tools_by_ids([15])[0]
     response = toolUseHub.tool_use(tool, {"productId": 2})
     logger.info(response)

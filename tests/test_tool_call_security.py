@@ -4,12 +4,13 @@ from unittest.mock import patch
 
 from requests import Response
 
-from tools.tool_use_hub import ToolUseHub
+from tools.tool_use_hub import ToolUseHub, build_tool_request
 from utils.http_security import ToolCallSecurityError, validate_tool_url
 
 
 def make_tool(api_url="https://api.example.com", path="/items/{item_id}", method="post"):
     return SimpleNamespace(
+        operationId="createItem",
         api_url=api_url,
         path=path,
         method=method,
@@ -102,6 +103,21 @@ class ToolCallSecurityTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 413)
         self.assertIn("exceeds configured limit", response.text)
+
+    def test_build_tool_request_splits_path_query_and_body_without_network(self):
+        request_spec = build_tool_request(
+            make_tool(),
+            {"item_id": "42", "q": "paper", "name": "rag"},
+            allowed_domains=["example.com"],
+            resolve_dns=False,
+        )
+
+        self.assertEqual(request_spec.method, "POST")
+        self.assertEqual(request_spec.url, "https://api.example.com/items/42")
+        self.assertEqual(request_spec.params, {"q": "paper"})
+        self.assertEqual(request_spec.json, {"name": "rag"})
+        self.assertEqual(request_spec.audit["operationId"], "createItem")
+        self.assertNotIn("X-API-Key", request_spec.audit)
 
 
 if __name__ == "__main__":
