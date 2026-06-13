@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tools.tool_manager import ToolManager
+from tools.openapi_importer import OpenApiImportError
 
 
 class ToolManagerImportTest(unittest.TestCase):
@@ -31,6 +32,19 @@ class ToolManagerImportTest(unittest.TestCase):
         parse_openapi_tools.assert_called_once_with(spec)
         manager.insert_tools.assert_called_once_with(parsed_tools)
         self.assertEqual(result, parsed_tools)
+
+    def test_upload_file_invalid_json_raises_openapi_import_error(self):
+        manager = ToolManager.__new__(ToolManager)
+
+        with tempfile.TemporaryDirectory() as directory:
+            openapi_path = Path(directory) / "openapi.json"
+            openapi_path.write_text("{not-json", encoding="utf-8")
+
+            with self.assertRaises(OpenApiImportError) as caught:
+                manager.upload_file(str(openapi_path))
+
+        self.assertEqual(caught.exception.code, "OPENAPI_INVALID_JSON")
+        self.assertIn("filename", caught.exception.details)
 
 
 if __name__ == "__main__":

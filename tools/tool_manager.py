@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from mongoengine import connect, disconnect, get_connection
 
 from entity import Tool
-from tools.openapi_importer import parse_openapi_tools
+from tools.openapi_importer import OpenApiImportError, parse_openapi_tools
 from utils import logger, model_api_key
 
 load_dotenv()
@@ -221,8 +221,15 @@ class ToolManager:
         return tools
 
     def upload_file(self, filename):
-        with open(filename, 'r', encoding='utf-8') as file:
-            data = json.load(file)
+        try:
+            with open(filename, 'r', encoding='utf-8') as file:
+                data = json.load(file)
+        except json.JSONDecodeError as exc:
+            raise OpenApiImportError(
+                "OPENAPI_INVALID_JSON",
+                "Uploaded OpenAPI file is not valid JSON.",
+                {"filename": filename, "line": exc.lineno, "column": exc.colno},
+            ) from exc
         return self.insert_tools(parse_openapi_tools(data))
 
     def test_milvus(self, ids):

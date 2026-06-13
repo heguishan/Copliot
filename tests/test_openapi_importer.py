@@ -1,6 +1,6 @@
 import unittest
 
-from tools.openapi_importer import parse_openapi_tools
+from tools.openapi_importer import OpenApiImportError, parse_openapi_tools
 
 
 class OpenApiImporterTest(unittest.TestCase):
@@ -108,6 +108,125 @@ class OpenApiImporterTest(unittest.TestCase):
 
         self.assertEqual(tools[0].operationId, "datasets")
         self.assertFalse(tools[0].isValidate)
+
+    def test_parse_openapi_tools_handles_optional_fields_safely(self):
+        spec = {
+            "servers": [{"url": "https://api.example.com"}],
+            "paths": {
+                "/notes/{note_id}": {
+                    "post": {
+                        "summary": "Create note",
+                        "parameters": [
+                            {
+                                "name": "note_id",
+                                "in": "path",
+                                "schema": {"type": "string"},
+                            }
+                        ],
+                        "requestBody": {
+                            "required": False,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "title": {"type": "string"},
+                                            "tags": {
+                                                "type": "array",
+                                                "items": {"type": "string"},
+                                            },
+                                        },
+                                    }
+                                }
+                            },
+                        },
+                    }
+                }
+            },
+        }
+
+        tools = parse_openapi_tools(spec)
+
+        self.assertEqual(tools[0].description, "")
+        params = {param.name: param for param in tools[0].request_body}
+        self.assertEqual(params["note_id"].description, "")
+        self.assertFalse(params["title"].required)
+        self.assertEqual(params["title"].description, "")
+        self.assertEqual(params["tags"].type, "array")
+
+    def test_parse_openapi_tools_handles_ref_and_composed_schemas(self):
+        spec = {
+            "servers": [{"url": "https://api.example.com"}],
+            "components": {
+                "schemas": {
+                    "CreateItem": {
+                        "required": ["title"],
+                        "properties": {
+                            "title": {
+                                "$ref": "#/components/schemas/TitleValue",
+                            },
+                            "priority": {
+                                "oneOf": [
+                                    {"type": "integer", "format": "int32"},
+                                    {"type": "string"},
+                                ]
+                            },
+                            "metadata": {
+                                "allOf": [
+                                    {"type": "object"},
+                                    {"type": "object"},
+                                ]
+                            },
+                            "aliases": {
+                                "anyOf": [
+                                    {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                    }
+                                ]
+                            },
+                        },
+                    },
+                    "TitleValue": {
+                        "type": "string",
+                        "description": "Resolved title",
+                    },
+                }
+            },
+            "paths": {
+                "/items": {
+                    "post": {
+                        "summary": "Create item",
+                        "description": "Create item",
+                        "requestBody": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/CreateItem"}
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+        }
+
+        tools = parse_openapi_tools(spec)
+
+        params = {param.name: param for param in tools[0].request_body}
+        self.assertEqual(params["title"].type, "string")
+        self.assertEqual(params["title"].description, "Resolved title")
+        self.assertTrue(params["title"].required)
+        self.assertEqual(params["priority"].type, "int32")
+        self.assertEqual(params["metadata"].type, "object")
+        self.assertEqual(params["aliases"].type, "array")
+
+    def test_parse_openapi_tools_invalid_spec_raises_structured_error(self):
+        with self.assertRaises(OpenApiImportError) as caught:
+            parse_openapi_tools({"servers": [{"url": "https://api.example.com"}]})
+
+        self.assertEqual(caught.exception.code, "OPENAPI_INVALID_SPEC")
+        self.assertIn("paths", caught.exception.message)
+        self.assertEqual(caught.exception.details["field"], "paths")
 
 
 if __name__ == "__main__":

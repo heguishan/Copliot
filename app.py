@@ -9,6 +9,7 @@ from entity import Parameter, Tool
 from tasks import GenerateTaskHub
 from models import LargeLanguageModel
 from tools.tool_manager import ToolManager
+from tools.openapi_importer import OpenApiImportError
 from tasks import TaskManager
 from tasks.chat_task_helpers import build_context_messages, model_failure_message
 from use_manager.user_manager import UserManagerHub
@@ -714,7 +715,15 @@ def upload_file():
 
         time.sleep(5)
 
-        toolManager.upload_file(str(upload_path))
+        try:
+            toolManager.upload_file(str(upload_path))
+        except OpenApiImportError as exc:
+            return error_response(
+                exc.code,
+                exc.message,
+                400,
+                details=exc.details,
+            )
         logger.info(f"文件上传成功")
         return jsonify({'message': 'upload file success!', 'filename': filename}), RESPONSE_STATUS_CODE_SUCCESS
     else:

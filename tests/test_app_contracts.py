@@ -47,6 +47,11 @@ class AppContractsTest(unittest.TestCase):
         self.assertIn("def error_response(", self.source)
         self.assertIn("build_error_payload(", self.source)
 
+    def test_upload_tool_maps_openapi_import_error_to_unified_payload(self):
+        self.assertIn("from tools.openapi_importer import OpenApiImportError", self.source)
+        self.assertIn("except OpenApiImportError as exc", self.source)
+        self.assertIn("details=exc.details", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
