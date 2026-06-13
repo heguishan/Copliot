@@ -18,6 +18,18 @@ class SessionAppContractsTest(unittest.TestCase):
         self.assertIn("session_store.revoke(token)", self.source)
         self.assertIn("session_store.is_revoked(", self.source)
 
+    def test_auth_failures_use_structured_error_codes(self):
+        self.assertIn("from utils.auth import build_auth_error_payload", self.source)
+        self.assertIn("def auth_error_response(", self.source)
+        for code in (
+            "AUTH_REQUIRED",
+            "AUTH_MALFORMED_TOKEN",
+            "AUTH_TOKEN_EXPIRED",
+            "AUTH_TOKEN_REVOKED",
+            "AUTH_PERMISSION_DENIED",
+        ):
+            self.assertIn(code, self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

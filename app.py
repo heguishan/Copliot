@@ -14,6 +14,7 @@ from tasks import TaskManager
 from tasks.chat_task_helpers import build_context_messages, model_failure_message
 from use_manager.user_manager import UserManagerHub
 from utils import RESPONSE_AUTH_CODE_ERROR, RESPONSE_ALLOW_CODE_ERROR, RESPONSE_STATUS_CODE_SUCCESS, DEFAULT_PERMISSIONS
+from utils.auth import build_auth_error_payload
 from utils.error_contract import build_error_payload
 from utils.error_contract import build_task_error
 from utils.logger_config import setup_logger,logger
@@ -99,6 +100,15 @@ def error_response(code, message, status_code=400, details=None, request_id=None
     )), status_code
 
 
+def auth_error_response(code, status_code, message=None, details=None):
+    return jsonify(build_auth_error_payload(
+        code=code,
+        status_code=status_code,
+        message=message,
+        details=details,
+    )), status_code
+
+
 @app.route('/', methods=['GET'])
 def index():
     return send_from_directory('static', 'index.html')
@@ -154,62 +164,34 @@ def require_permission(f):
         # 检查Authorization头
         auth_header = request.headers.get('Authorization')
         if not auth_header:
-            return jsonify({
-                "status": RESPONSE_AUTH_CODE_ERROR,
-                "message": "未提供认证令牌",
-                "data": None
-            }), RESPONSE_AUTH_CODE_ERROR
+            return auth_error_response("AUTH_REQUIRED", RESPONSE_AUTH_CODE_ERROR)
         
         try:
             # 验证Bearer令牌格式
             if not auth_header.startswith('Bearer '):
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "无效的令牌格式",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_MALFORMED_TOKEN", RESPONSE_AUTH_CODE_ERROR)
             
             # 提取令牌
             token = auth_header.split(' ')[1]
             
             if session_store.is_revoked(token):
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "令牌无效或已过期",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_TOKEN_REVOKED", RESPONSE_AUTH_CODE_ERROR)
             
             # 解码JWT令牌（验证签名和有效期）
             try:
                 payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
             except jwt.ExpiredSignatureError:
                 session_store.revoke(token)
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "令牌已过期",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_TOKEN_EXPIRED", RESPONSE_AUTH_CODE_ERROR)
             except jwt.InvalidTokenError:
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "无效的令牌",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_TOKEN_INVALID", RESPONSE_AUTH_CODE_ERROR)
 
             if session_store.is_revoked(payload.get("jti", "")):
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "令牌无效或已过期",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_TOKEN_REVOKED", RESPONSE_AUTH_CODE_ERROR)
 
             current_user = session_store.get(token)
             if current_user is None:
-                return jsonify({
-                    "status": RESPONSE_AUTH_CODE_ERROR,
-                    "message": "令牌无效或已过期",
-                    "data": None
-                }), RESPONSE_AUTH_CODE_ERROR
+                return auth_error_response("AUTH_TOKEN_REVOKED", RESPONSE_AUTH_CODE_ERROR)
             
             # 将用户信息存储到g对象，供后续处理使用
             g.current_user = current_user
@@ -218,19 +200,16 @@ def require_permission(f):
             user_permissions = set(g.current_user['user_authority'])
             required_permissions = ENDPOINT_PERMISSION_ALIASES.get(f.__name__, {f.__name__})
             if user_permissions.isdisjoint(required_permissions):
-                return jsonify({
-                    "status": RESPONSE_ALLOW_CODE_ERROR,
-                    "message": f"没有权限访问 {f.__name__} 接口",
-                    "data": None
-                }), RESPONSE_ALLOW_CODE_ERROR
+                return auth_error_response(
+                    "AUTH_PERMISSION_DENIED",
+                    RESPONSE_ALLOW_CODE_ERROR,
+                    message=f"没有权限访问 {f.__name__} 接口",
+                    details={"endpoint": f.__name__},
+                )
                 
         except Exception as e:
             logger.error(f"认证失败: {str(e)}")
-            return jsonify({
-                "status": RESPONSE_AUTH_CODE_ERROR,
-                "message": "认证失败",
-                "data": None
-            }), RESPONSE_AUTH_CODE_ERROR
+            return auth_error_response("AUTH_FAILED", RESPONSE_AUTH_CODE_ERROR)
         
         return f(*args, **kwargs)
     return decorated_function
