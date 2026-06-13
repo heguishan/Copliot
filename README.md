@@ -1,5 +1,34 @@
 # Copliot
 
+## Deployment Templates
+
+This repository includes optional deployment templates:
+
+- `Dockerfile` builds the Flask service image and starts it with Gunicorn.
+- `docker-compose.example.yml` provides a local example with app, MongoDB, and Milvus services.
+- `gunicorn.conf.py` keeps process, thread, timeout, and logging knobs environment-driven.
+
+Required runtime environment variables:
+
+- `model_api_key` or `API_key` or `DASHSCOPE_API_KEY`
+- `model_base_url`
+- `sim_api_key`
+- `SECRET_KEY` for production
+- `mongo_host`, `mongo_db`, `mongo_port`
+- `milvus_uri`, `milvus_db_name`
+
+Optional hardening and reliability variables:
+
+- `tool_allowed_domains`
+- `tool_request_timeout`
+- `tool_max_response_bytes`
+- `task_timeout_seconds`
+- `GUNICORN_WORKERS`, `GUNICORN_THREADS`, `GUNICORN_TIMEOUT`
+
+For production, run behind a reverse proxy/load balancer and follow Gunicorn's deployment model: https://docs.gunicorn.org/en/stable/deploy.html
+
+The app exposes `/health` for dependency checks and `/metrics` for basic Prometheus-style process counters.
+
 Copliot 是一个基于 Flask 的智能 API 规划与工具管理系统。项目把大语言模型、工具/API 元数据管理、MongoDB、Milvus 向量检索和任务状态管理组合在一起，用于把用户的自然语言需求转换为可执行的 API 调用规划。
 
 项目同时提供一个简单前端页面，启动后访问 `http://localhost:5001/` 即可登录、查看工具、上传工具 JSON、提交问答或 API 规划任务。
@@ -287,3 +316,4 @@ Authorization: Bearer <access_token>
 - 不要把真实 `.env`、API Key、MongoDB 密码提交到仓库。
 - 如果需要导入大量工具，建议优先使用项目自带 OpenAPI 数据格式，避免手工构造 MongoDB/Milvus 数据不一致。
 - 修改核心规划逻辑前，先用前端“问答”和“规划”两种模式分别跑通一次，确认没有影响基础调用链。
+ 

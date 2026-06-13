@@ -83,6 +83,10 @@ class AppContractsTest(unittest.TestCase):
         ):
             self.assertIn(route, routes)
 
+    def test_metrics_endpoint_exists(self):
+        self.assertIn("@app.route('/metrics'", self.source)
+        self.assertIn("text/plain", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

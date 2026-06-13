@@ -2,7 +2,7 @@
 import json
 import time
 from flask_cors import CORS
-from flask import Flask, jsonify, request, g, send_from_directory
+from flask import Flask, jsonify, request, g, send_from_directory, Response
 from flasgger import Swagger
 from apis.api_planning_hub import ApiPlanningHub
 from entity import Parameter, Tool
@@ -74,6 +74,10 @@ else:
     max_workers = cpu_count * 2
 executor = ThreadPoolExecutor(max_workers)
 tasks = {}  # 用于存储任务状态
+metrics_state = {
+    "requests_total": 0,
+    "errors_total": 0,
+}
 
 # app.logger = setup_logger('copilot')
 
@@ -118,9 +122,33 @@ def auth_error_response(code, status_code, message=None, details=None):
     )), status_code
 
 
+@app.before_request
+def record_request_metric():
+    metrics_state["requests_total"] += 1
+
+
+@app.after_request
+def record_error_metric(response):
+    if response.status_code >= 500:
+        metrics_state["errors_total"] += 1
+    return response
+
+
 @app.route('/', methods=['GET'])
 def index():
     return send_from_directory('static', 'index.html')
+
+
+@app.route('/metrics', methods=['GET'])
+def metrics():
+    body = "\n".join(
+        [
+            f"copliot_requests_total {metrics_state['requests_total']}",
+            f"copliot_errors_total {metrics_state['errors_total']}",
+            "",
+        ]
+    )
+    return Response(body, mimetype="text/plain")
 
 
 @app.route('/health', methods=['GET'])
