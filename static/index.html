@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copliot Console</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Copliot Console</h1>
+      <p>文献工具规划、工具管理与任务观察</p>
+    </div>
+    <nav>
+      <a href="/apidocs" target="_blank" rel="noreferrer">Swagger</a>
+      <button id="healthBtn" class="ghost">健康检查</button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <section class="left-column">
+      <section class="panel auth-panel">
+        <div class="panel-head">
+          <h2>用户</h2>
+          <span id="loginState" class="badge muted">未登录</span>
+        </div>
+
+        <div id="loginForm" class="auth-form">
+          <label>
+            账号
+            <input id="username" autocomplete="username">
+          </label>
+          <label>
+            密码
+            <input id="password" type="password" autocomplete="current-password">
+          </label>
+          <div class="actions">
+            <button id="loginBtn">登录</button>
+            <button id="registerBtn" class="secondary">注册</button>
+          </div>
+        </div>
+
+        <div id="loggedInPanel" class="logged-in-panel hidden">
+          <div>
+            <div class="muted-label">当前账号</div>
+            <strong id="currentUser">-</strong>
+          </div>
+          <div class="actions">
+            <button id="logoutBtn">退出</button>
+            <button id="switchAccountBtn" class="secondary">账号切换</button>
+          </div>
+        </div>
+
+        <pre id="authOutput" class="output compact"></pre>
+      </section>
+
+      <section class="panel tools-panel">
+        <div class="panel-head">
+          <h2>工具</h2>
+          <div class="actions tight">
+            <button id="refreshToolsBtn" class="secondary">刷新</button>
+            <button id="syncToolsBtn" class="secondary">同步检查</button>
+            <button id="rebuildToolsBtn" class="secondary">重建索引</button>
+            <label class="upload-btn">
+              上传 JSON
+              <input id="toolFile" type="file" accept=".json,application/json">
+            </label>
+          </div>
+        </div>
+        <div class="tool-strip-wrap">
+          <button id="toolsPrevBtn" class="scroll-btn" aria-label="向左滚动">‹</button>
+          <div id="toolsList" class="tools-list" tabindex="0"></div>
+          <button id="toolsNextBtn" class="scroll-btn" aria-label="向右滚动">›</button>
+        </div>
+      </section>
+    </section>
+
+    <section class="panel chat-panel">
+      <div class="panel-head">
+        <h2>多轮对话</h2>
+        <div class="actions tight">
+          <div class="segmented" role="group" aria-label="模式">
+            <button id="simpleModeBtn" class="active">简单问题</button>
+            <button id="planningModeBtn">规划执行</button>
+          </div>
+          <button id="newConversationBtn" class="secondary">新开对话</button>
+        </div>
+      </div>
+
+      <div id="conversationList" class="conversation-list"></div>
+
+      <section id="planSelectionPanel" class="plan-selection hidden">
+        <div class="panel-head">
+          <h2>工具 Plan 选择</h2>
+          <button id="confirmPlanBtn" class="secondary">确认方案</button>
+        </div>
+        <div id="planSelectionList" class="plan-selection-list"></div>
+      </section>
+
+      <div class="chat-options">
+        <label class="check">
+          <input id="useContext" type="checkbox" checked>
+          使用对话上下文
+        </label>
+        <label>
+          上下文条数
+          <input id="contextNumber" type="number" min="1" max="10" value="6">
+        </label>
+      </div>
+
+      <div class="chat-input-row">
+        <textarea id="queryInput" rows="3" placeholder="输入问题，例如：帮我检索近三年关于 RAG 评估方法的文献"></textarea>
+        <button id="submitTaskBtn">发送</button>
+      </div>
+    </section>
+
+    <aside class="right-column">
+      <section class="panel task-panel">
+        <div class="panel-head">
+          <h2>状态查询</h2>
+          <div class="actions tight">
+            <button id="pollTaskBtn" class="secondary">查询</button>
+            <button id="clearTasksBtn" class="ghost">清除未完成</button>
+          </div>
+        </div>
+        <label>
+          任务 ID
+          <input id="taskIdInput" placeholder="提交后自动填入，也可手动输入">
+        </label>
+        <pre id="taskOutput" class="output compact"></pre>
+      </section>
+
+      <section class="panel terminal-panel">
+        <div class="panel-head">
+          <h2>Terminal</h2>
+          <button id="clearOutputBtn" class="ghost">清空</button>
+        </div>
+        <pre id="resultOutput" class="output terminal-output"></pre>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

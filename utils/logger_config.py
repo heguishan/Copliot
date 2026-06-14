@@ -1,6 +1,34 @@
 import logging
 import os
+import re
 from logging.handlers import TimedRotatingFileHandler
+
+
+class SecretRedactionFilter(logging.Filter):
+    SECRET_PATTERNS = (
+        re.compile(r"(?i)\b(access_token|token|api_key|api-key|API_key|SECRET_KEY)\b\s*[:=]\s*[^,\s}]+"),
+        re.compile(r"(?i)\b(X-API-Key)\b\s*[:=]\s*[^,\s}]+"),
+        re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]+"),
+    )
+
+    def filter(self, record):
+        message = record.getMessage()
+        for pattern in self.SECRET_PATTERNS:
+            message = pattern.sub(self._redact_match, message)
+        record.msg = message
+        record.args = ()
+        return True
+
+    @staticmethod
+    def _redact_match(match):
+        key = match.group(1)
+        if key.lower() == "bearer":
+            return f"{key} <redacted>"
+        separator = ":" if ":" in match.group(0) else "="
+        if separator == ":":
+            return f"{key}: <redacted>"
+        return f"{key}=<redacted>"
+
 
 def setup_logger(logger_name='copilot'):
     """配置并返回一个全局可用的logger实例"""
@@ -23,6 +51,7 @@ def setup_logger(logger_name='copilot'):
     # 配置控制台输出
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.DEBUG)
+    console_handler.addFilter(SecretRedactionFilter())
     console_formatter = logging.Formatter(
         '%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(funcName)s:%(lineno)d - %(message)s'
     )
@@ -40,6 +69,7 @@ def setup_logger(logger_name='copilot'):
         encoding='utf-8'
     )
     file_handler.setLevel(logging.DEBUG)
+    file_handler.addFilter(SecretRedactionFilter())
     file_formatter = logging.Formatter(
         '%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(funcName)s:%(lineno)d - %(message)s'
     )

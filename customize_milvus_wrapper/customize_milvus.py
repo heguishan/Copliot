@@ -118,6 +118,8 @@ class CustomizeMilvus:
             batch_datas = []
 
     def drop_collection(self, collection_name):
+        if not self.has_collection(collection_name):
+            return
         self.client.drop_collection(
             collection_name=collection_name
         )
@@ -202,10 +204,25 @@ class CustomizeMilvus:
         ids = []
         for tool in tools:
             ids.append(tool.tool_id)
+        if not ids or not self.has_collection("tools"):
+            return
         self.client.delete(
             collection_name="tools",
             ids=ids
         )
+
+    def get_tool_ids(self, collection_name="tools"):
+        if not self.has_collection(collection_name):
+            return []
+        self.load_collection_into_memory(collection_name)
+        entities = self.client.query(
+            collection_name=collection_name,
+            filter="tool_id >= 0",
+            output_fields=["tool_id"],
+            limit=10000
+        )
+        return [int(entity["tool_id"]) for entity in entities]
+
     def get_all_entity(self,ids):
         entities = self.client.get(collection_name="tools",ids=ids,output_fields=["tool_id", "operation_summary"])
         return entities

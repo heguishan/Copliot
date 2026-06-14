@@ -60,6 +60,8 @@ class LargeLanguageModel:
             except Exception as err:
                 # 若请求失败，记录错误信息
                 logger.error(f"与模型'{model}' 交互时发生错误: {err}\n{traceback.format_exc()}")
+                if i == self.retries - 1:
+                    raise
                 # 调用退避方法，等待一段时间后重试
                 self.backoff()
 
@@ -111,7 +113,7 @@ if __name__ == "__main__":
     # 定义测试使用的提示文本
     test_prompt = "请介绍一下Python语言"
     # 定义测试使用的模型名称
-    test_model = "deepseek-v3"
+    test_model = "qwen3.6-plus-2026-04-02"
     # 定义测试使用的温度参数
     test_temperature = 0.7
     # 定义测试使用的核采样参数

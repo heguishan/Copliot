@@ -8,6 +8,7 @@ class Task(Document):
     edges = ListField(DictField())
     isSuccess = StringField()
     systemOutput = StringField()
+    error = DictField(default=dict)
 
     def to_dict(self):
         """将 Task 对象转换为字典"""
@@ -17,5 +18,6 @@ class Task(Document):
             'nodes': self.nodes,
             'edges': self.edges,
             'isSuccess': self.isSuccess,
-            'systemOutput': self.systemOutput
+            'systemOutput': self.systemOutput,
+            'error': self.error or {},
         }

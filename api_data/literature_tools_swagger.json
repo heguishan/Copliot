@@ -1,0 +1,1101 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Literature Research Tool API",
+    "description": "A coherent set of high-quality tools for literature search, paper metadata completion, author and venue disambiguation, citation analysis, evidence extraction, and literature review workflows.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.literature-tools.local",
+      "description": "Mock literature research service endpoint"
+    }
+  ],
+  "paths": {
+    "/literature/searchPapers": {
+      "post": {
+        "operationId": "searchPapers",
+        "summary": "综合检索论文",
+        "description": "根据自然语言查询、关键词、年份范围和研究领域检索论文。若关键词不明确，可先调用 expandKeywords、translateQuery 或 detectResearchField。",
+        "x-name_for_human": "综合检索论文",
+        "x-name_for_model": "tool_search_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/searchPapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "query", "type": "string", "description": "自然语言检索问题或主题"},
+          {"name": "keywords", "type": "array", "description": "检索关键词列表，可由 expandKeywords 补全"},
+          {"name": "yearRange", "type": "string", "description": "年份范围，例如 2020-2026"},
+          {"name": "field", "type": "string", "description": "研究领域，可由 detectResearchField 补全"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchPapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/searchPapersByKeyword": {
+      "post": {
+        "operationId": "searchPapersByKeyword",
+        "summary": "按关键词检索论文",
+        "description": "使用规范化关键词检索论文。若关键词过少，可先调用 expandKeywords 或 recommendSearchQueries。",
+        "x-name_for_human": "按关键词检索论文",
+        "x-name_for_model": "tool_search_papers_by_keyword",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/searchPapersByKeyword",
+        "x-method": "post",
+        "x-params": [
+          {"name": "keywords", "type": "array", "description": "关键词列表"},
+          {"name": "field", "type": "string", "description": "研究领域"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchPapersByKeywordRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/searchPapersByTitle": {
+      "post": {
+        "operationId": "searchPapersByTitle",
+        "summary": "按标题检索论文",
+        "description": "根据完整或部分标题查找候选论文。若标题来自引用文本，可先调用 parseCitation。",
+        "x-name_for_human": "按标题检索论文",
+        "x-name_for_model": "tool_search_papers_by_title",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/searchPapersByTitle",
+        "x-method": "post",
+        "x-params": [
+          {"name": "title", "type": "string", "description": "论文标题或标题片段"},
+          {"name": "authorName", "type": "string", "description": "可选作者名，用于缩小范围"},
+          {"name": "year", "type": "string", "description": "可选发表年份"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchPapersByTitleRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/resolveTitleToPaper": {
+      "post": {
+        "operationId": "resolveTitleToPaper",
+        "summary": "由标题解析论文",
+        "description": "将论文标题解析为标准 paperId、DOI、arXiv ID 和元数据。可用于补全 getPaperMetadata、getPaperAbstract 等工具所需的 paperId。",
+        "x-name_for_human": "由标题解析论文",
+        "x-name_for_model": "tool_resolve_title_to_paper",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/resolveTitleToPaper",
+        "x-method": "post",
+        "x-params": [
+          {"name": "title", "type": "string", "description": "论文标题"},
+          {"name": "authorName", "type": "string", "description": "作者名，可选"},
+          {"name": "year", "type": "string", "description": "发表年份，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ResolveTitleToPaperRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperMetadata": {
+      "post": {
+        "operationId": "getPaperMetadata",
+        "summary": "获取论文元数据",
+        "description": "根据 paperId、DOI 或 arXiv ID 获取标题、作者、年份、摘要、期刊会议、引用数等元数据。若缺少标识符，可先调用 resolveTitleToPaper 或 getDoiByTitle。",
+        "x-name_for_human": "获取论文元数据",
+        "x-name_for_model": "tool_get_paper_metadata",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperMetadata",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"},
+          {"name": "arxivId", "type": "string", "description": "arXiv ID"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperMetadataRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperAbstract": {
+      "post": {
+        "operationId": "getPaperAbstract",
+        "summary": "获取论文摘要",
+        "description": "根据论文标识符获取摘要。缺少 paperId 时可先调用 resolveTitleToPaper。",
+        "x-name_for_human": "获取论文摘要",
+        "x-name_for_model": "tool_get_paper_abstract",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperAbstract",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperAbstractRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperFullTextLink": {
+      "post": {
+        "operationId": "getPaperFullTextLink",
+        "summary": "获取论文全文链接",
+        "description": "查找论文出版社页面、开放获取页面和 PDF 链接。若只需要 PDF，可调用 findPdfUrl。",
+        "x-name_for_human": "获取论文全文链接",
+        "x-name_for_model": "tool_get_paper_full_text_link",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperFullTextLink",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"},
+          {"name": "preferOpenAccess", "type": "string", "description": "是否优先开放获取版本"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperFullTextLinkRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperReferences": {
+      "post": {
+        "operationId": "getPaperReferences",
+        "summary": "获取论文参考文献",
+        "description": "根据论文标识符获取参考文献列表，可用于追溯理论基础和相关工作。",
+        "x-name_for_human": "获取论文参考文献",
+        "x-name_for_model": "tool_get_paper_references",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperReferences",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperReferencesRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperCitations": {
+      "post": {
+        "operationId": "getPaperCitations",
+        "summary": "获取引用该论文的文献",
+        "description": "根据论文标识符获取引用该论文的文献，可用于追踪后续研究。",
+        "x-name_for_human": "获取引用该论文的文献",
+        "x-name_for_model": "tool_get_paper_citations",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperCitations",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "yearRange", "type": "string", "description": "引用年份范围"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperCitationsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getRelatedPapers": {
+      "post": {
+        "operationId": "getRelatedPapers",
+        "summary": "获取相关论文",
+        "description": "根据论文标识符或主题返回语义相关论文。缺少 paperId 时先调用 resolveTitleToPaper。",
+        "x-name_for_human": "获取相关论文",
+        "x-name_for_model": "tool_get_related_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getRelatedPapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "query", "type": "string", "description": "主题描述"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetRelatedPapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getPaperVersions": {
+      "post": {
+        "operationId": "getPaperVersions",
+        "summary": "获取论文版本信息",
+        "description": "查询预印本、正式出版版和修订版本之间的关系。可用于区分 arXiv 与期刊版本。",
+        "x-name_for_human": "获取论文版本信息",
+        "x-name_for_model": "tool_get_paper_versions",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getPaperVersions",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"},
+          {"name": "arxivId", "type": "string", "description": "arXiv ID"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetPaperVersionsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getDoiByTitle": {
+      "post": {
+        "operationId": "getDoiByTitle",
+        "summary": "由标题查询 DOI",
+        "description": "根据论文标题、作者和年份查询 DOI，可补全 getPaperMetadata、getOpenAccessStatus 等工具的 DOI 参数。",
+        "x-name_for_human": "由标题查询 DOI",
+        "x-name_for_model": "tool_get_doi_by_title",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getDoiByTitle",
+        "x-method": "post",
+        "x-params": [
+          {"name": "title", "type": "string", "description": "论文标题"},
+          {"name": "authorName", "type": "string", "description": "作者名，可选"},
+          {"name": "year", "type": "string", "description": "发表年份，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetDoiByTitleRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getArxivByTitle": {
+      "post": {
+        "operationId": "getArxivByTitle",
+        "summary": "由标题查询 arXiv ID",
+        "description": "根据论文标题查询 arXiv ID，适用于预印本文献定位。",
+        "x-name_for_human": "由标题查询 arXiv ID",
+        "x-name_for_model": "tool_get_arxiv_by_title",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getArxivByTitle",
+        "x-method": "post",
+        "x-params": [
+          {"name": "title", "type": "string", "description": "论文标题"},
+          {"name": "authorName", "type": "string", "description": "作者名，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetArxivByTitleRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/normalizeDoi": {
+      "post": {
+        "operationId": "normalizeDoi",
+        "summary": "标准化 DOI",
+        "description": "将 DOI URL、大小写混乱或带前缀的 DOI 统一为标准 DOI 格式。",
+        "x-name_for_human": "标准化 DOI",
+        "x-name_for_model": "tool_normalize_doi",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/normalizeDoi",
+        "x-method": "post",
+        "x-params": [
+          {"name": "rawDoi", "type": "string", "description": "原始 DOI 或 DOI URL"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NormalizeDoiRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/parseCitation": {
+      "post": {
+        "operationId": "parseCitation",
+        "summary": "解析引用文本",
+        "description": "从参考文献字符串中解析标题、作者、年份、期刊、卷期页和 DOI。可为 resolveTitleToPaper、formatCitation 补全参数。",
+        "x-name_for_human": "解析引用文本",
+        "x-name_for_model": "tool_parse_citation",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/parseCitation",
+        "x-method": "post",
+        "x-params": [
+          {"name": "citationText", "type": "string", "description": "原始引用文本"},
+          {"name": "locale", "type": "string", "description": "语言区域，例如 zh-CN 或 en-US"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ParseCitationRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/formatCitation": {
+      "post": {
+        "operationId": "formatCitation",
+        "summary": "格式化单条引用",
+        "description": "将论文元数据格式化为 APA、MLA、GB/T 7714、BibTeX 等引用格式。缺少元数据时先调用 getPaperMetadata。",
+        "x-name_for_human": "格式化单条引用",
+        "x-name_for_model": "tool_format_citation",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/formatCitation",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "citationStyle", "type": "string", "description": "引用格式，如 APA、MLA、GB/T 7714、BibTeX"},
+          {"name": "locale", "type": "string", "description": "语言区域"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FormatCitationRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/batchFormatCitations": {
+      "post": {
+        "operationId": "batchFormatCitations",
+        "summary": "批量格式化引用",
+        "description": "将多个 paperId 批量格式化为指定引用格式。paperId 可由 searchPapers 或 resolveTitleToPaper 获得。",
+        "x-name_for_human": "批量格式化引用",
+        "x-name_for_model": "tool_batch_format_citations",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/batchFormatCitations",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "citationStyle", "type": "string", "description": "引用格式"},
+          {"name": "locale", "type": "string", "description": "语言区域"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BatchFormatCitationsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/findAuthorByName": {
+      "post": {
+        "operationId": "findAuthorByName",
+        "summary": "按姓名查找作者",
+        "description": "根据姓名查找候选作者。若重名严重，可继续调用 disambiguateAuthor。",
+        "x-name_for_human": "按姓名查找作者",
+        "x-name_for_model": "tool_find_author_by_name",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/findAuthorByName",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorName", "type": "string", "description": "作者姓名"},
+          {"name": "institution", "type": "string", "description": "机构名称，可选"},
+          {"name": "field", "type": "string", "description": "研究领域，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FindAuthorByNameRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getAuthorProfile": {
+      "post": {
+        "operationId": "getAuthorProfile",
+        "summary": "获取作者画像",
+        "description": "根据 authorId 获取作者机构、研究方向、论文数、引用数、h-index 等信息。缺少 authorId 时先调用 findAuthorByName 或 disambiguateAuthor。",
+        "x-name_for_human": "获取作者画像",
+        "x-name_for_model": "tool_get_author_profile",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getAuthorProfile",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorId", "type": "string", "description": "作者 ID"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetAuthorProfileRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getAuthorPublications": {
+      "post": {
+        "operationId": "getAuthorPublications",
+        "summary": "获取作者论文列表",
+        "description": "根据 authorId 获取作者论文列表。可用于查找某学者在某领域的代表作。",
+        "x-name_for_human": "获取作者论文列表",
+        "x-name_for_model": "tool_get_author_publications",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getAuthorPublications",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorId", "type": "string", "description": "作者 ID"},
+          {"name": "yearRange", "type": "string", "description": "年份范围"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetAuthorPublicationsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getAuthorCoauthors": {
+      "post": {
+        "operationId": "getAuthorCoauthors",
+        "summary": "获取作者合作者",
+        "description": "根据 authorId 获取主要合作者及合作论文数量。",
+        "x-name_for_human": "获取作者合作者",
+        "x-name_for_model": "tool_get_author_coauthors",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getAuthorCoauthors",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorId", "type": "string", "description": "作者 ID"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetAuthorCoauthorsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/disambiguateAuthor": {
+      "post": {
+        "operationId": "disambiguateAuthor",
+        "summary": "消歧作者身份",
+        "description": "根据姓名、机构、论文标题、领域等信息从候选作者中确定 authorId。",
+        "x-name_for_human": "消歧作者身份",
+        "x-name_for_model": "tool_disambiguate_author",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/disambiguateAuthor",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorName", "type": "string", "description": "作者姓名"},
+          {"name": "institution", "type": "string", "description": "机构名称"},
+          {"name": "paperTitle", "type": "string", "description": "相关论文标题"},
+          {"name": "field", "type": "string", "description": "研究领域"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DisambiguateAuthorRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getInstitutionProfile": {
+      "post": {
+        "operationId": "getInstitutionProfile",
+        "summary": "获取机构画像",
+        "description": "根据机构名或 institutionId 获取机构论文数、优势领域和高影响力作者。",
+        "x-name_for_human": "获取机构画像",
+        "x-name_for_model": "tool_get_institution_profile",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getInstitutionProfile",
+        "x-method": "post",
+        "x-params": [
+          {"name": "institutionName", "type": "string", "description": "机构名称"},
+          {"name": "institutionId", "type": "string", "description": "机构 ID"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetInstitutionProfileRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getInstitutionPapers": {
+      "post": {
+        "operationId": "getInstitutionPapers",
+        "summary": "获取机构论文",
+        "description": "根据机构和领域查询机构相关论文。",
+        "x-name_for_human": "获取机构论文",
+        "x-name_for_model": "tool_get_institution_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getInstitutionPapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "institutionId", "type": "string", "description": "机构 ID"},
+          {"name": "field", "type": "string", "description": "研究领域"},
+          {"name": "yearRange", "type": "string", "description": "年份范围"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetInstitutionPapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/findVenue": {
+      "post": {
+        "operationId": "findVenue",
+        "summary": "查找期刊或会议",
+        "description": "根据期刊会议名称、缩写或 ISSN 查询 venueId。可补全 getVenueMetrics、getVenueRecentPapers。",
+        "x-name_for_human": "查找期刊或会议",
+        "x-name_for_model": "tool_find_venue",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/findVenue",
+        "x-method": "post",
+        "x-params": [
+          {"name": "venueName", "type": "string", "description": "期刊或会议名称"},
+          {"name": "acronym", "type": "string", "description": "会议缩写"},
+          {"name": "issn", "type": "string", "description": "ISSN"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FindVenueRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getVenueMetrics": {
+      "post": {
+        "operationId": "getVenueMetrics",
+        "summary": "获取期刊会议指标",
+        "description": "查询期刊或会议的影响因子、分区、h5-index、录用率等指标。缺少 venueId 时先调用 findVenue。",
+        "x-name_for_human": "获取期刊会议指标",
+        "x-name_for_model": "tool_get_venue_metrics",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getVenueMetrics",
+        "x-method": "post",
+        "x-params": [
+          {"name": "venueId", "type": "string", "description": "期刊或会议 ID"},
+          {"name": "metricYear", "type": "string", "description": "指标年份"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetVenueMetricsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getVenueRecentPapers": {
+      "post": {
+        "operationId": "getVenueRecentPapers",
+        "summary": "获取期刊会议近期论文",
+        "description": "获取某期刊或会议近期发表的论文。缺少 venueId 时先调用 findVenue。",
+        "x-name_for_human": "获取期刊会议近期论文",
+        "x-name_for_model": "tool_get_venue_recent_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getVenueRecentPapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "venueId", "type": "string", "description": "期刊或会议 ID"},
+          {"name": "yearRange", "type": "string", "description": "年份范围"},
+          {"name": "limit", "type": "string", "description": "返回数量"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetVenueRecentPapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getJournalByIssn": {
+      "post": {
+        "operationId": "getJournalByIssn",
+        "summary": "由 ISSN 查询期刊",
+        "description": "根据 ISSN 查询期刊标准名称、出版社和指标信息。",
+        "x-name_for_human": "由 ISSN 查询期刊",
+        "x-name_for_model": "tool_get_journal_by_issn",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getJournalByIssn",
+        "x-method": "post",
+        "x-params": [
+          {"name": "issn", "type": "string", "description": "ISSN"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetJournalByIssnRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getConferenceByAcronym": {
+      "post": {
+        "operationId": "getConferenceByAcronym",
+        "summary": "由缩写查询会议",
+        "description": "根据会议缩写查询会议全称、领域、等级和历史论文。",
+        "x-name_for_human": "由缩写查询会议",
+        "x-name_for_model": "tool_get_conference_by_acronym",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getConferenceByAcronym",
+        "x-method": "post",
+        "x-params": [
+          {"name": "acronym", "type": "string", "description": "会议缩写，如 ACL、NeurIPS、SIGIR"},
+          {"name": "field", "type": "string", "description": "研究领域，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetConferenceByAcronymRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/rankPapersByRelevance": {
+      "post": {
+        "operationId": "rankPapersByRelevance",
+        "summary": "按相关性重排论文",
+        "description": "将候选论文按用户问题、方法、数据集或评价指标进行重排。",
+        "x-name_for_human": "按相关性重排论文",
+        "x-name_for_model": "tool_rank_papers_by_relevance",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/rankPapersByRelevance",
+        "x-method": "post",
+        "x-params": [
+          {"name": "query", "type": "string", "description": "用户研究问题"},
+          {"name": "paperIds", "type": "array", "description": "候选论文 ID 列表"},
+          {"name": "rankCriteria", "type": "string", "description": "排序依据"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RankPapersByRelevanceRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/filterPapers": {
+      "post": {
+        "operationId": "filterPapers",
+        "summary": "筛选论文",
+        "description": "按年份、领域、开放获取、引用数、论文类型等条件筛选候选论文。",
+        "x-name_for_human": "筛选论文",
+        "x-name_for_model": "tool_filter_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/filterPapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "候选论文 ID 列表"},
+          {"name": "filters", "type": "string", "description": "筛选条件 JSON 字符串"},
+          {"name": "sortBy", "type": "string", "description": "排序字段"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FilterPapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/summarizePaper": {
+      "post": {
+        "operationId": "summarizePaper",
+        "summary": "总结论文",
+        "description": "总结论文的问题、方法、实验、贡献和局限。缺少 paperId 时先调用 resolveTitleToPaper。",
+        "x-name_for_human": "总结论文",
+        "x-name_for_model": "tool_summarize_paper",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/summarizePaper",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "focus", "type": "string", "description": "总结重点，如 method、experiment、contribution"},
+          {"name": "language", "type": "string", "description": "输出语言"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SummarizePaperRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/extractKeyClaims": {
+      "post": {
+        "operationId": "extractKeyClaims",
+        "summary": "提取论文核心观点",
+        "description": "从论文摘要或全文中提取核心观点、假设和结论。",
+        "x-name_for_human": "提取论文核心观点",
+        "x-name_for_model": "tool_extract_key_claims",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/extractKeyClaims",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "text", "type": "string", "description": "论文文本，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractKeyClaimsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/extractMethods": {
+      "post": {
+        "operationId": "extractMethods",
+        "summary": "提取论文方法",
+        "description": "从论文中提取方法名称、模型结构、算法流程和关键假设。",
+        "x-name_for_human": "提取论文方法",
+        "x-name_for_model": "tool_extract_methods",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/extractMethods",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "text", "type": "string", "description": "论文文本，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractMethodsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/extractDatasets": {
+      "post": {
+        "operationId": "extractDatasets",
+        "summary": "提取论文数据集",
+        "description": "从论文中提取使用的数据集、规模、来源和任务类型。",
+        "x-name_for_human": "提取论文数据集",
+        "x-name_for_model": "tool_extract_datasets",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/extractDatasets",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "text", "type": "string", "description": "论文文本，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractDatasetsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/extractMetrics": {
+      "post": {
+        "operationId": "extractMetrics",
+        "summary": "提取论文评价指标",
+        "description": "从论文中提取实验指标、基线方法、数值结果和评价协议。",
+        "x-name_for_human": "提取论文评价指标",
+        "x-name_for_model": "tool_extract_metrics",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/extractMetrics",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "text", "type": "string", "description": "论文文本，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractMetricsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/comparePapers": {
+      "post": {
+        "operationId": "comparePapers",
+        "summary": "对比多篇论文",
+        "description": "比较多篇论文的问题、方法、数据集、指标、贡献和局限。",
+        "x-name_for_human": "对比多篇论文",
+        "x-name_for_model": "tool_compare_papers",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/comparePapers",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "comparisonDimensions", "type": "array", "description": "对比维度列表"},
+          {"name": "language", "type": "string", "description": "输出语言"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ComparePapersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/buildLiteratureReviewOutline": {
+      "post": {
+        "operationId": "buildLiteratureReviewOutline",
+        "summary": "生成文献综述大纲",
+        "description": "根据主题和论文集合生成综述大纲，包括研究背景、方法分类、争议点和未来方向。",
+        "x-name_for_human": "生成文献综述大纲",
+        "x-name_for_model": "tool_build_literature_review_outline",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/buildLiteratureReviewOutline",
+        "x-method": "post",
+        "x-params": [
+          {"name": "topic", "type": "string", "description": "综述主题"},
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "targetAudience", "type": "string", "description": "目标读者"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BuildLiteratureReviewOutlineRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/generateReadingList": {
+      "post": {
+        "operationId": "generateReadingList",
+        "summary": "生成阅读清单",
+        "description": "根据主题、基础水平和目标生成分阶段阅读清单。可先调用 searchPapers 获得候选论文。",
+        "x-name_for_human": "生成阅读清单",
+        "x-name_for_model": "tool_generate_reading_list",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/generateReadingList",
+        "x-method": "post",
+        "x-params": [
+          {"name": "topic", "type": "string", "description": "学习主题"},
+          {"name": "level", "type": "string", "description": "读者水平"},
+          {"name": "goal", "type": "string", "description": "学习目标"},
+          {"name": "paperIds", "type": "array", "description": "候选论文 ID 列表"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GenerateReadingListRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/expandKeywords": {
+      "post": {
+        "operationId": "expandKeywords",
+        "summary": "扩展检索关键词",
+        "description": "根据主题生成同义词、相关术语、缩写和英文检索词。可补全 searchPapersByKeyword。",
+        "x-name_for_human": "扩展检索关键词",
+        "x-name_for_model": "tool_expand_keywords",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/expandKeywords",
+        "x-method": "post",
+        "x-params": [
+          {"name": "topic", "type": "string", "description": "研究主题"},
+          {"name": "field", "type": "string", "description": "研究领域"},
+          {"name": "language", "type": "string", "description": "关键词语言"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExpandKeywordsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/translateQuery": {
+      "post": {
+        "operationId": "translateQuery",
+        "summary": "翻译检索问题",
+        "description": "将中文研究问题翻译为英文检索式，或将英文检索式翻译为中文。",
+        "x-name_for_human": "翻译检索问题",
+        "x-name_for_model": "tool_translate_query",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/translateQuery",
+        "x-method": "post",
+        "x-params": [
+          {"name": "query", "type": "string", "description": "原始检索问题"},
+          {"name": "targetLanguage", "type": "string", "description": "目标语言"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TranslateQueryRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/detectResearchField": {
+      "post": {
+        "operationId": "detectResearchField",
+        "summary": "识别研究领域",
+        "description": "根据自然语言问题、标题或摘要识别研究领域和子方向。",
+        "x-name_for_human": "识别研究领域",
+        "x-name_for_model": "tool_detect_research_field",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/detectResearchField",
+        "x-method": "post",
+        "x-params": [
+          {"name": "text", "type": "string", "description": "问题、标题或摘要文本"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DetectResearchFieldRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/recommendSearchQueries": {
+      "post": {
+        "operationId": "recommendSearchQueries",
+        "summary": "推荐检索式",
+        "description": "根据研究问题生成多个数据库检索式，如 Google Scholar、Semantic Scholar、PubMed、IEEE Xplore。",
+        "x-name_for_human": "推荐检索式",
+        "x-name_for_model": "tool_recommend_search_queries",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/recommendSearchQueries",
+        "x-method": "post",
+        "x-params": [
+          {"name": "researchQuestion", "type": "string", "description": "研究问题"},
+          {"name": "database", "type": "string", "description": "目标数据库"},
+          {"name": "field", "type": "string", "description": "研究领域"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecommendSearchQueriesRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/extractEntitiesFromQuestion": {
+      "post": {
+        "operationId": "extractEntitiesFromQuestion",
+        "summary": "从问题中提取文献实体",
+        "description": "从用户自然语言中提取论文标题、作者、机构、年份、领域、指标等实体。可用于后续参数补全。",
+        "x-name_for_human": "从问题中提取文献实体",
+        "x-name_for_model": "tool_extract_entities_from_question",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/extractEntitiesFromQuestion",
+        "x-method": "post",
+        "x-params": [
+          {"name": "question", "type": "string", "description": "用户自然语言问题"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractEntitiesFromQuestionRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/identifyMissingParameters": {
+      "post": {
+        "operationId": "identifyMissingParameters",
+        "summary": "识别缺失参数",
+        "description": "根据目标工具、用户问题和已知参数识别缺失参数，并推荐可调用的补全工具。",
+        "x-name_for_human": "识别缺失参数",
+        "x-name_for_model": "tool_identify_missing_parameters",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/identifyMissingParameters",
+        "x-method": "post",
+        "x-params": [
+          {"name": "targetOperationId", "type": "string", "description": "目标工具 operationId"},
+          {"name": "question", "type": "string", "description": "用户问题"},
+          {"name": "knownParams", "type": "string", "description": "已知参数 JSON 字符串"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IdentifyMissingParametersRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/completePaperIdentifier": {
+      "post": {
+        "operationId": "completePaperIdentifier",
+        "summary": "补全论文标识符",
+        "description": "根据标题、作者、年份、DOI、arXiv ID 中已有信息补全 paperId、DOI 和 arXiv ID。",
+        "x-name_for_human": "补全论文标识符",
+        "x-name_for_model": "tool_complete_paper_identifier",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/completePaperIdentifier",
+        "x-method": "post",
+        "x-params": [
+          {"name": "title", "type": "string", "description": "论文标题"},
+          {"name": "authorName", "type": "string", "description": "作者名"},
+          {"name": "year", "type": "string", "description": "年份"},
+          {"name": "doi", "type": "string", "description": "DOI"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CompletePaperIdentifierRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/completeAuthorIdentifier": {
+      "post": {
+        "operationId": "completeAuthorIdentifier",
+        "summary": "补全作者标识符",
+        "description": "根据作者姓名、机构、论文标题和领域补全 authorId。",
+        "x-name_for_human": "补全作者标识符",
+        "x-name_for_model": "tool_complete_author_identifier",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/completeAuthorIdentifier",
+        "x-method": "post",
+        "x-params": [
+          {"name": "authorName", "type": "string", "description": "作者姓名"},
+          {"name": "institution", "type": "string", "description": "机构名称"},
+          {"name": "paperTitle", "type": "string", "description": "相关论文标题"},
+          {"name": "field", "type": "string", "description": "研究领域"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CompleteAuthorIdentifierRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/completeVenueIdentifier": {
+      "post": {
+        "operationId": "completeVenueIdentifier",
+        "summary": "补全期刊会议标识符",
+        "description": "根据期刊会议名称、缩写、ISSN 或论文标题补全 venueId。",
+        "x-name_for_human": "补全期刊会议标识符",
+        "x-name_for_model": "tool_complete_venue_identifier",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/completeVenueIdentifier",
+        "x-method": "post",
+        "x-params": [
+          {"name": "venueName", "type": "string", "description": "期刊会议名称"},
+          {"name": "acronym", "type": "string", "description": "缩写"},
+          {"name": "issn", "type": "string", "description": "ISSN"},
+          {"name": "paperTitle", "type": "string", "description": "论文标题"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CompleteVenueIdentifierRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getOpenAccessStatus": {
+      "post": {
+        "operationId": "getOpenAccessStatus",
+        "summary": "查询开放获取状态",
+        "description": "根据 DOI 或 paperId 查询论文是否开放获取、授权类型和可访问链接。",
+        "x-name_for_human": "查询开放获取状态",
+        "x-name_for_model": "tool_get_open_access_status",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getOpenAccessStatus",
+        "x-method": "post",
+        "x-params": [
+          {"name": "doi", "type": "string", "description": "DOI"},
+          {"name": "paperId", "type": "string", "description": "论文 ID"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetOpenAccessStatusRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/findPdfUrl": {
+      "post": {
+        "operationId": "findPdfUrl",
+        "summary": "查找论文 PDF 链接",
+        "description": "根据 DOI、paperId 或标题查找可访问 PDF 链接。缺少 DOI 时先调用 getDoiByTitle。",
+        "x-name_for_human": "查找论文 PDF 链接",
+        "x-name_for_model": "tool_find_pdf_url",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/findPdfUrl",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"},
+          {"name": "title", "type": "string", "description": "论文标题"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FindPdfUrlRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/checkRetraction": {
+      "post": {
+        "operationId": "checkRetraction",
+        "summary": "检查论文撤稿状态",
+        "description": "根据 DOI 或 paperId 检查论文是否撤稿、表达关注或存在勘误。",
+        "x-name_for_human": "检查论文撤稿状态",
+        "x-name_for_model": "tool_check_retraction",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/checkRetraction",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "doi", "type": "string", "description": "DOI"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CheckRetractionRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getCitationTrend": {
+      "post": {
+        "operationId": "getCitationTrend",
+        "summary": "获取引用趋势",
+        "description": "查询论文、作者或主题在不同年份的引用趋势。",
+        "x-name_for_human": "获取引用趋势",
+        "x-name_for_model": "tool_get_citation_trend",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getCitationTrend",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperId", "type": "string", "description": "论文 ID"},
+          {"name": "authorId", "type": "string", "description": "作者 ID"},
+          {"name": "topic", "type": "string", "description": "主题"},
+          {"name": "yearRange", "type": "string", "description": "年份范围"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetCitationTrendRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/getBibliometricSummary": {
+      "post": {
+        "operationId": "getBibliometricSummary",
+        "summary": "生成文献计量摘要",
+        "description": "对论文集合生成引用分布、年份分布、作者机构分布、主题聚类等摘要。",
+        "x-name_for_human": "生成文献计量摘要",
+        "x-name_for_model": "tool_get_bibliometric_summary",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/getBibliometricSummary",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "groupBy", "type": "string", "description": "分组维度，如 year、author、venue、field"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GetBibliometricSummaryRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/createEvidenceTable": {
+      "post": {
+        "operationId": "createEvidenceTable",
+        "summary": "生成证据表",
+        "description": "从论文集合中抽取研究问题、方法、数据集、指标、结果和局限，生成证据表。",
+        "x-name_for_human": "生成证据表",
+        "x-name_for_model": "tool_create_evidence_table",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/createEvidenceTable",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "columns", "type": "array", "description": "证据表列名"},
+          {"name": "language", "type": "string", "description": "输出语言"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateEvidenceTableRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    },
+    "/literature/exportSearchResults": {
+      "post": {
+        "operationId": "exportSearchResults",
+        "summary": "导出检索结果",
+        "description": "将论文检索结果导出为 BibTeX、RIS、CSV 或 JSON。",
+        "x-name_for_human": "导出检索结果",
+        "x-name_for_model": "tool_export_search_results",
+        "x-url": "https://api.literature-tools.local",
+        "x-path": "/literature/exportSearchResults",
+        "x-method": "post",
+        "x-params": [
+          {"name": "paperIds", "type": "array", "description": "论文 ID 列表"},
+          {"name": "format", "type": "string", "description": "导出格式，如 BibTeX、RIS、CSV、JSON"},
+          {"name": "citationStyle", "type": "string", "description": "引用格式，可选"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExportSearchResultsRequest"}}}},
+        "responses": {"200": {"description": "OK"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SearchPapersRequest": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索问题或主题"}, "keywords": {"type": "array", "description": "检索关键词列表", "items": {"type": "string"}}, "yearRange": {"type": "string", "description": "年份范围，例如 2020-2026"}, "field": {"type": "string", "description": "研究领域"}}},
+      "SearchPapersByKeywordRequest": {"type": "object", "properties": {"keywords": {"type": "array", "description": "关键词列表", "items": {"type": "string"}}, "field": {"type": "string", "description": "研究领域"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "SearchPapersByTitleRequest": {"type": "object", "properties": {"title": {"type": "string", "description": "论文标题或标题片段"}, "authorName": {"type": "string", "description": "可选作者名"}, "year": {"type": "string", "description": "可选发表年份"}}},
+      "ResolveTitleToPaperRequest": {"type": "object", "properties": {"title": {"type": "string", "description": "论文标题"}, "authorName": {"type": "string", "description": "作者名，可选"}, "year": {"type": "string", "description": "发表年份，可选"}}},
+      "GetPaperMetadataRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}, "arxivId": {"type": "string", "description": "arXiv ID"}}},
+      "GetPaperAbstractRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}}},
+      "GetPaperFullTextLinkRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}, "preferOpenAccess": {"type": "string", "description": "是否优先开放获取版本"}}},
+      "GetPaperReferencesRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "GetPaperCitationsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "yearRange": {"type": "string", "description": "引用年份范围"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "GetRelatedPapersRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "query": {"type": "string", "description": "主题描述"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "GetPaperVersionsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}, "arxivId": {"type": "string", "description": "arXiv ID"}}},
+      "GetDoiByTitleRequest": {"type": "object", "properties": {"title": {"type": "string", "description": "论文标题"}, "authorName": {"type": "string", "description": "作者名，可选"}, "year": {"type": "string", "description": "发表年份，可选"}}},
+      "GetArxivByTitleRequest": {"type": "object", "properties": {"title": {"type": "string", "description": "论文标题"}, "authorName": {"type": "string", "description": "作者名，可选"}}},
+      "NormalizeDoiRequest": {"type": "object", "properties": {"rawDoi": {"type": "string", "description": "原始 DOI 或 DOI URL"}}},
+      "ParseCitationRequest": {"type": "object", "properties": {"citationText": {"type": "string", "description": "原始引用文本"}, "locale": {"type": "string", "description": "语言区域"}}},
+      "FormatCitationRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "citationStyle": {"type": "string", "description": "引用格式"}, "locale": {"type": "string", "description": "语言区域"}}},
+      "BatchFormatCitationsRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "citationStyle": {"type": "string", "description": "引用格式"}, "locale": {"type": "string", "description": "语言区域"}}},
+      "FindAuthorByNameRequest": {"type": "object", "properties": {"authorName": {"type": "string", "description": "作者姓名"}, "institution": {"type": "string", "description": "机构名称，可选"}, "field": {"type": "string", "description": "研究领域，可选"}}},
+      "GetAuthorProfileRequest": {"type": "object", "properties": {"authorId": {"type": "string", "description": "作者 ID"}}},
+      "GetAuthorPublicationsRequest": {"type": "object", "properties": {"authorId": {"type": "string", "description": "作者 ID"}, "yearRange": {"type": "string", "description": "年份范围"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "GetAuthorCoauthorsRequest": {"type": "object", "properties": {"authorId": {"type": "string", "description": "作者 ID"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "DisambiguateAuthorRequest": {"type": "object", "properties": {"authorName": {"type": "string", "description": "作者姓名"}, "institution": {"type": "string", "description": "机构名称"}, "paperTitle": {"type": "string", "description": "相关论文标题"}, "field": {"type": "string", "description": "研究领域"}}},
+      "GetInstitutionProfileRequest": {"type": "object", "properties": {"institutionName": {"type": "string", "description": "机构名称"}, "institutionId": {"type": "string", "description": "机构 ID"}}},
+      "GetInstitutionPapersRequest": {"type": "object", "properties": {"institutionId": {"type": "string", "description": "机构 ID"}, "field": {"type": "string", "description": "研究领域"}, "yearRange": {"type": "string", "description": "年份范围"}}},
+      "FindVenueRequest": {"type": "object", "properties": {"venueName": {"type": "string", "description": "期刊或会议名称"}, "acronym": {"type": "string", "description": "会议缩写"}, "issn": {"type": "string", "description": "ISSN"}}},
+      "GetVenueMetricsRequest": {"type": "object", "properties": {"venueId": {"type": "string", "description": "期刊或会议 ID"}, "metricYear": {"type": "string", "description": "指标年份"}}},
+      "GetVenueRecentPapersRequest": {"type": "object", "properties": {"venueId": {"type": "string", "description": "期刊或会议 ID"}, "yearRange": {"type": "string", "description": "年份范围"}, "limit": {"type": "string", "description": "返回数量"}}},
+      "GetJournalByIssnRequest": {"type": "object", "properties": {"issn": {"type": "string", "description": "ISSN"}}},
+      "GetConferenceByAcronymRequest": {"type": "object", "properties": {"acronym": {"type": "string", "description": "会议缩写"}, "field": {"type": "string", "description": "研究领域，可选"}}},
+      "RankPapersByRelevanceRequest": {"type": "object", "properties": {"query": {"type": "string", "description": "用户研究问题"}, "paperIds": {"type": "array", "description": "候选论文 ID 列表", "items": {"type": "string"}}, "rankCriteria": {"type": "string", "description": "排序依据"}}},
+      "FilterPapersRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "候选论文 ID 列表", "items": {"type": "string"}}, "filters": {"type": "string", "description": "筛选条件 JSON 字符串"}, "sortBy": {"type": "string", "description": "排序字段"}}},
+      "SummarizePaperRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "focus": {"type": "string", "description": "总结重点"}, "language": {"type": "string", "description": "输出语言"}}},
+      "ExtractKeyClaimsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "text": {"type": "string", "description": "论文文本，可选"}}},
+      "ExtractMethodsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "text": {"type": "string", "description": "论文文本，可选"}}},
+      "ExtractDatasetsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "text": {"type": "string", "description": "论文文本，可选"}}},
+      "ExtractMetricsRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "text": {"type": "string", "description": "论文文本，可选"}}},
+      "ComparePapersRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "comparisonDimensions": {"type": "array", "description": "对比维度列表", "items": {"type": "string"}}, "language": {"type": "string", "description": "输出语言"}}},
+      "BuildLiteratureReviewOutlineRequest": {"type": "object", "properties": {"topic": {"type": "string", "description": "综述主题"}, "paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "targetAudience": {"type": "string", "description": "目标读者"}}},
+      "GenerateReadingListRequest": {"type": "object", "properties": {"topic": {"type": "string", "description": "学习主题"}, "level": {"type": "string", "description": "读者水平"}, "goal": {"type": "string", "description": "学习目标"}, "paperIds": {"type": "array", "description": "候选论文 ID 列表", "items": {"type": "string"}}}},
+      "ExpandKeywordsRequest": {"type": "object", "properties": {"topic": {"type": "string", "description": "研究主题"}, "field": {"type": "string", "description": "研究领域"}, "language": {"type": "string", "description": "关键词语言"}}},
+      "TranslateQueryRequest": {"type": "object", "properties": {"query": {"type": "string", "description": "原始检索问题"}, "targetLanguage": {"type": "string", "description": "目标语言"}}},
+      "DetectResearchFieldRequest": {"type": "object", "properties": {"text": {"type": "string", "description": "问题、标题或摘要文本"}}},
+      "RecommendSearchQueriesRequest": {"type": "object", "properties": {"researchQuestion": {"type": "string", "description": "研究问题"}, "database": {"type": "string", "description": "目标数据库"}, "field": {"type": "string", "description": "研究领域"}}},
+      "ExtractEntitiesFromQuestionRequest": {"type": "object", "properties": {"question": {"type": "string", "description": "用户自然语言问题"}}},
+      "IdentifyMissingParametersRequest": {"type": "object", "properties": {"targetOperationId": {"type": "string", "description": "目标工具 operationId"}, "question": {"type": "string", "description": "用户问题"}, "knownParams": {"type": "string", "description": "已知参数 JSON 字符串"}}},
+      "CompletePaperIdentifierRequest": {"type": "object", "properties": {"title": {"type": "string", "description": "论文标题"}, "authorName": {"type": "string", "description": "作者名"}, "year": {"type": "string", "description": "年份"}, "doi": {"type": "string", "description": "DOI"}}},
+      "CompleteAuthorIdentifierRequest": {"type": "object", "properties": {"authorName": {"type": "string", "description": "作者姓名"}, "institution": {"type": "string", "description": "机构名称"}, "paperTitle": {"type": "string", "description": "相关论文标题"}, "field": {"type": "string", "description": "研究领域"}}},
+      "CompleteVenueIdentifierRequest": {"type": "object", "properties": {"venueName": {"type": "string", "description": "期刊会议名称"}, "acronym": {"type": "string", "description": "缩写"}, "issn": {"type": "string", "description": "ISSN"}, "paperTitle": {"type": "string", "description": "论文标题"}}},
+      "GetOpenAccessStatusRequest": {"type": "object", "properties": {"doi": {"type": "string", "description": "DOI"}, "paperId": {"type": "string", "description": "论文 ID"}}},
+      "FindPdfUrlRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}, "title": {"type": "string", "description": "论文标题"}}},
+      "CheckRetractionRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "doi": {"type": "string", "description": "DOI"}}},
+      "GetCitationTrendRequest": {"type": "object", "properties": {"paperId": {"type": "string", "description": "论文 ID"}, "authorId": {"type": "string", "description": "作者 ID"}, "topic": {"type": "string", "description": "主题"}, "yearRange": {"type": "string", "description": "年份范围"}}},
+      "GetBibliometricSummaryRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "groupBy": {"type": "string", "description": "分组维度"}}},
+      "CreateEvidenceTableRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "columns": {"type": "array", "description": "证据表列名", "items": {"type": "string"}}, "language": {"type": "string", "description": "输出语言"}}},
+      "ExportSearchResultsRequest": {"type": "object", "properties": {"paperIds": {"type": "array", "description": "论文 ID 列表", "items": {"type": "string"}}, "format": {"type": "string", "description": "导出格式"}, "citationStyle": {"type": "string", "description": "引用格式，可选"}}}
+    }
+  }
+}
